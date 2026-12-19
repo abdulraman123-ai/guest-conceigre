@@ -74,11 +74,9 @@ export async function POST(request: NextRequest) {
     const endpoint = new URL(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
     );
-    endpoint.searchParams.set("key", apiKey);
-
     const upstream = await fetch(endpoint.toString(), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         contents,
