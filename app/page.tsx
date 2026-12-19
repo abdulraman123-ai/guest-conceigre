@@ -1,5 +1,5 @@
 "use client";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 type Lang = "EN" | "TR";
 type Message = { from: "bot" | "user"; text: string };
 const copy = {
@@ -49,8 +49,50 @@ export default function HomePage(){
  const [messages,setMessages]=useState<Message[]>([{from:"bot",text:copy.EN.chatWelcome}]);
  const [draft,setDraft]=useState("");
  const [copied,setCopied]=useState(false);
+ const [aiConfigured,setAiConfigured]=useState(false);
+ const [aiStatusChecked,setAiStatusChecked]=useState(false);
+ const [chatLoading,setChatLoading]=useState(false);
  const t=copy[lang];
- const ask=(raw:string)=>{const q=raw.trim();if(!q)return;const reply=answers[lang].find(a=>a.keys.some(k=>q.toLowerCase().includes(k)))?.text??t.unknown;setMessages(m=>[...m,{from:"user",text:q},{from:"bot",text:reply}]);setDraft("");};
+ useEffect(()=>{
+  let active=true;
+  fetch("/api/concierge",{method:"GET",cache:"no-store"})
+   .then(r=>r.json())
+   .then(data=>{if(active)setAiConfigured(Boolean(data.configured));})
+   .catch(()=>{})
+   .finally(()=>{if(active)setAiStatusChecked(true);});
+  return ()=>{active=false;};
+ },[]);
+ const ask=async(raw:string)=>{
+  const q=raw.trim();
+  if(!q||chatLoading)return;
+  setMessages(m=>[...m,{from:"user",text:q}]);
+  setDraft("");
+  setChatLoading(true);
+  try{
+   if(!aiConfigured){
+    const reply=answers[lang].find(a=>a.keys.some(k=>q.toLowerCase().includes(k)))?.text??t.unknown;
+    setMessages(m=>[...m,{from:"bot",text:reply}]);
+    return;
+   }
+   const response=await fetch("/api/concierge",{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({
+     message:q,
+     language:lang,
+     history:messages.slice(-8).map(m=>({role:m.from==="user"?"user":"model",text:m.text}))
+    })
+   });
+   const data=await response.json();
+   if(!response.ok||!data.reply)throw new Error(data.error||"The assistant is temporarily unavailable.");
+   setMessages(m=>[...m,{from:"bot",text:data.reply}]);
+  }catch(error){
+   const message=error instanceof Error?error.message:"The assistant could not connect. Please try again.";
+   setMessages(m=>[...m,{from:"bot",text:message}]);
+  }finally{
+   setChatLoading(false);
+  }
+ };
  const sendForm=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();const fd=new FormData(e.currentTarget);const summary=["Sometimes Hotel — Stay enquiry",`Name: ${fd.get("name")}`,`Email: ${fd.get("email")}`,`Phone: ${fd.get("phone")||"Not provided"}`,`Check-in: ${fd.get("checkin")}`,`Check-out: ${fd.get("checkout")}`,`Guests: ${fd.get("guests")}`,`Room: ${fd.get("room")}`,`Message: ${fd.get("message")||"—"}`].join("\n");void navigator.clipboard?.writeText(summary);setCopied(true);};
  return <main>
   <div className="wrap"><header className="nav"><a href="#" className="brand">sometimes<small>HOTEL · ISTANBUL</small></a><nav className="navlinks">{t.nav.map((n,i)=><a key={n} href={["#stay","#rooms","#neighbourhood","#contact"][i]}>{n}</a>)}</nav><div className="navright"><button className="lang" onClick={()=>setLang(lang==="EN"?"TR":"EN")}>{lang==="EN"?"TR":"EN"}</button><a className="navcta" href="#contact">{t.book}</a></div></header>
@@ -62,7 +104,7 @@ export default function HomePage(){
   <section className="section"><div className="wrap"><div className="sectionhead"><div><div className="eyebrow">GOOD TO KNOW</div><h2>{t.faqTitle}</h2></div></div><div className="faqgrid">{t.faqs.map(([q,a])=><article className="faq" key={q}><h3>{q}</h3><p>{a}</p></article>)}</div></div></section>
   <section className="contactband" id="contact"><div className="wrap contactgrid"><div><div className="eyebrow">{t.contactEy}</div><h2 className="serif" style={{fontSize:"clamp(42px,5vw,62px)",fontWeight:400,lineHeight:1.02,margin:"16px 0"}}>{t.contactTitle}</h2><p>{t.contactText}</p><a className="btn" href="tel:+902122920808">+90 212 292 08 08 · {t.call}</a><p className="notice">{t.demo}</p></div><div style={{background:"#f5f3ed",color:"#1d2822",padding:28}}><h3 className="serif" style={{fontSize:28,fontWeight:400,marginTop:0}}>{t.formTitle}</h3><form onSubmit={sendForm} className="formgrid"><div className="field"><label>{t.name}</label><input name="name" required/></div><div className="field"><label>{t.email}</label><input name="email" type="email" required/></div><div className="field"><label>{t.phone}</label><input name="phone" type="tel"/></div><div className="field"><label>{t.guests}</label><select name="guests"><option>1</option><option>2</option><option>3</option><option>4+</option></select></div><div className="field"><label>{t.checkin}</label><input name="checkin" type="date" required/></div><div className="field"><label>{t.checkout}</label><input name="checkout" type="date" required/></div><div className="field full"><label>{t.room}</label><select name="room"><option>Superior Double</option><option>Superior Twin</option><option>Economy Double</option><option>No preference</option></select></div><div className="field full"><label>{t.message}</label><textarea name="message"/></div><div className="field full"><button className="btn" type="submit">{t.send}</button><p className="formnote">{t.formHint}</p>{copied&&<p role="status" className="formnote">{t.copied}</p>}</div></form></div></div></section>
   <footer className="wrap footer"><span>© {new Date().getFullYear()} SOMETIMES HOTEL · ISTANBUL</span><span>{t.footer}</span><span><a href="tel:+902122920808">+90 212 292 08 08</a></span></footer>
-  {chatOpen&&<div className="chatpanel" role="dialog" aria-label={t.chatTitle}><div className="chathead"><div><strong>{t.chatTitle}</strong><small>{t.chatSub} · scripted demo</small></div><button onClick={()=>setChatOpen(false)} style={{background:"transparent",border:0,color:"white",fontSize:20,cursor:"pointer"}} aria-label={t.close}>×</button></div><div className="chatbody">{messages.map((m,i)=><div key={i} className={"bubble "+(m.from==="user"?"user":"")}>{m.text}</div>)}<div className="quick">{(lang==="EN"?["Check-in time","Breakfast","Airport transfer","Where are you?"]:["Giriş saati","Kahvaltı","Havalimanı transferi","Neredesiniz?"]).map(q=><button key={q} onClick={()=>ask(q)}>{q}</button>)}</div></div><form className="chatinput" onSubmit={e=>{e.preventDefault();ask(draft);}}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder={t.placeholder}/><button>{t.sendChat}</button></form></div>}
+  {chatOpen&&<div className="chatpanel" role="dialog" aria-label={t.chatTitle}><div className="chathead"><div><strong>{t.chatTitle}</strong><small>{t.chatSub} · {aiConfigured?"Live AI · Gemini":aiStatusChecked?"Guided demo mode · add a Gemini key for live AI":"Checking assistant…"}</small></div><button onClick={()=>setChatOpen(false)} style={{background:"transparent",border:0,color:"white",fontSize:20,cursor:"pointer"}} aria-label={t.close}>×</button></div><div className="chatbody">{messages.map((m,i)=><div key={i} className={"bubble "+(m.from==="user"?"user":"")}>{m.text}</div>)}{chatLoading&&<div className="bubble" aria-live="polite">{lang==="EN"?"Thinking…":"Yanıt hazırlanıyor…"}</div>}<div className="quick">{(lang==="EN"?["Check-in time","Breakfast","Airport transfer","Where are you?"]:["Giriş saati","Kahvaltı","Havalimanı transferi","Neredesiniz?"]).map(q=><button key={q} onClick={()=>ask(q)}>{q}</button>)}</div></div><form className="chatinput" onSubmit={e=>{e.preventDefault();void ask(draft);}}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder={t.placeholder} disabled={chatLoading}/><button disabled={chatLoading||!draft.trim()}>{chatLoading?(lang==="EN"?"…":"…"):t.sendChat}</button></form></div>}
   <button className="chatbubble" onClick={()=>setChatOpen(o=>!o)}>{chatOpen?t.close:t.chat} ✦</button>
  </main>;
 }
