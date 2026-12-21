@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
-export default function LegacyDashboardRedirect() {
-  redirect("/");
+export default function DashboardRedirect() {
+  redirect("/workspace");
 }
