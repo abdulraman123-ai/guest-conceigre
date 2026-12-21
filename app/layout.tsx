@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   applicationName: "GuestLoop",
   robots: { index: true, follow: true },
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/guestloop-icon.svg", apple: "/guestloop-icon.svg" },
+  icons: { icon: [{ url: "/guestloop-icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/apple-touch-icon.png" },
   appleWebApp: { capable: true, statusBarStyle: "default", title: "GuestLoop" },
   openGraph: {
     title: "GuestLoop — A better digital front desk for hotels",
