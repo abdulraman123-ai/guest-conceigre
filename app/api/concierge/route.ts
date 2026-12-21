@@ -155,12 +155,26 @@ export async function POST(request: NextRequest) {
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const error = response.status === 429
-        ? "The concierge has reached its current AI quota. Please contact reception for help."
-        : response.status === 401 || response.status === 403
-          ? "The concierge is temporarily unavailable. Please contact reception."
-          : "The concierge is temporarily unavailable. Please try again.";
-      return NextResponse.json({ error }, { status: response.status === 429 ? 429 : 502 });
+      const googleMessage = typeof data?.error?.message === "string" ? data.error.message : "";
+      const lowerMessage = googleMessage.toLowerCase();
+
+      let error = "The concierge is temporarily unavailable. Please try again.";
+      let status = 502;
+
+      if (response.status === 429) {
+        error = "Google Gemini quota or rate limit reached. Check the model's limits in Google AI Studio and try again later.";
+        status = 429;
+      } else if (response.status === 401) {
+        error = "Google rejected the Gemini API key. Check that the key is active and belongs to the connected Google AI Studio project.";
+      } else if (response.status === 403 && (lowerMessage.includes("free tier") || lowerMessage.includes("billing"))) {
+        error = "Google has not enabled free-tier generation for this AI Studio project. Check the project's Billing and Free Tier eligibility in Google AI Studio.";
+      } else if (response.status === 403) {
+        error = "Google denied access to Gemini for this project. Check its API permissions and model access in Google AI Studio.";
+      } else if (response.status === 404) {
+        error = "Google could not find the configured Gemini model. Check model availability for this AI Studio project.";
+      }
+
+      return NextResponse.json({ error }, { status });
     }
 
     const reply = data?.candidates?.[0]?.content?.parts
