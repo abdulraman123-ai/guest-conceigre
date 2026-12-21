@@ -4,7 +4,7 @@ const features = [
   { number: "01", title: "One clear request inbox", copy: "See guest requests in one place, then move each one from new to in progress to done." },
   { number: "02", title: "Answers your team controls", copy: "Publish verified hotel information so guests can find the details they need." },
   { number: "03", title: "A front desk in every room", copy: "Create a QR code for each room and give guests a simple mobile-friendly portal." },
-  { number: "04", title: "A grounded AI concierge", copy: "Let guests ask questions answered from your approved hotel information. Unknown details are sent back to reception." }
+  { number: "04", title: "A grounded AI concierge", copy: "For your own hotel workspace, let guests ask questions answered from approved information. Unknown details go back to reception." }
 ];
 
 export default function HomePage() {
