@@ -216,7 +216,7 @@ export default function HomePage(){
    <div className="concierge-transcript" ref={transcriptRef} aria-live="polite" aria-label="Concierge conversation">
     <div className="concierge-message assistant">
      <span className="concierge-avatar">G</span>
-     <div className="concierge-message-content"><small>GUESTLOOP CONCIERGE</small><div className="concierge-bubble"><p>I can answer using this hotel's published FAQs. When a detail has not been verified by your team, I'll say so instead of guessing.</p></div></div>
+     <div className="concierge-message-content"><small>GUESTLOOP CONCIERGE</small><div className="concierge-bubble"><p>I can answer using this hotel's saved profile, guest-visible services and approved FAQs. If a detail is missing from the hotel's records, I'll tell you rather than guess.</p></div></div>
     </div>
     {aiMessages.map(message=><div key={message.id} className={"concierge-message "+message.role}>
      <span className="concierge-avatar">{message.role==="user"?"Y":"G"}</span>
@@ -233,7 +233,7 @@ export default function HomePage(){
   <aside className="panel ai-explainer concierge-knowledge-panel">
    <small>YOUR KNOWLEDGE BASE</small><h2>Verified hotel answers.</h2>
    <div className="concierge-faq-count"><strong>{approvedFaqs.length}</strong><span>published FAQ answers</span></div>
-   {approvedFaqs.length?<p>Your concierge can refer to the {approvedFaqs.length} approved {approvedFaqs.length===1?"answer":"answers"} published by your team.</p>:<p>No approved FAQ answers have been published yet. The chat will give a safe local response instead of asking Gemini to guess hotel details. Use Test Gemini to check the live AI connection.</p>}
+   {approvedFaqs.length?<p>Your concierge can refer to the {approvedFaqs.length} approved {approvedFaqs.length===1?"answer":"answers"} published by your team.</p>:<p>No FAQ answers have been published yet. The concierge can still answer from saved hotel profile details such as Wi-Fi, check-in/out and contact information. Publish FAQs to add more verified hotel answers.</p>}
    <div className="concierge-portal-state"><span className={hotel.is_published?"is-live":"is-draft"}></span><div><b>{hotel.is_published?"Guest portal is live":"Guest portal is in draft"}</b><small>{hotel.is_published?"Guests can open the published portal.":"Only signed-in workspace owners can preview it."}</small></div></div>
    <div className={"concierge-ai-check "+aiConnection.status} role="status" aria-live="polite"><b>{aiConnection.status==="connected"?"Gemini connection verified":aiConnection.status==="error"?"Gemini connection needs attention":aiConnection.status==="checking"?"Testing Gemini":"Gemini connection not tested"}</b><small>{aiConnection.message}{aiConnection.model?" Model: "+aiConnection.model:""}{typeof aiConnection.latencyMs==="number"?" · "+(aiConnection.latencyMs/1000).toFixed(1)+"s":""}</small></div>
    <button type="button" className="text-link" onClick={()=>setTab("Knowledge base")}>Manage approved answers</button>
