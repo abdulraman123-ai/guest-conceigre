@@ -1,4 +1,32 @@
-import {NextRequest,NextResponse} from "next/server";
-export const runtime="nodejs";export const dynamic="force-dynamic";
-export async function GET(){return NextResponse.json({provider:"Google Gemini",mode:"bring-your-own-key",configured:!!process.env.GEMINI_API_KEY},{headers:{"Cache-Control":"no-store"}})}
-export async function POST(req:NextRequest){let b:any;try{b=await req.json()}catch{return NextResponse.json({error:"Invalid request."},{status:400})}const message=typeof b.message==="string"?b.message.trim():"";if(!message||message.length>1200)return NextResponse.json({error:"Enter a message under 1,200 characters."},{status:400});const key=typeof b.apiKey==="string"&&b.apiKey.trim()?b.apiKey.trim():process.env.GEMINI_API_KEY;if(!key)return NextResponse.json({error:"Connect your free Google AI Studio API key. Create one at aistudio.google.com/apikey."},{status:400});const hotel=typeof b.hotelName==="string"?b.hotelName.slice(0,100):"the hotel";const faqs=Array.isArray(b.faq)?b.faq.slice(0,40).map((x:any)=>"Q: "+String(x.q||"").slice(0,200)+"\nA: "+String(x.a||"").slice(0,600)).join("\n\n"):"";const system="You are the concise guest concierge for "+hotel+". Reply in the guest's language. Use only these approved hotel facts; if missing, say reception must confirm. Never invent availability, prices, amenities, transfers, policies, bookings, refunds or confirmations. Never ask for payment details, passwords or identity documents.\n"+faqs;try{const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:"user",parts:[{text:message}]}],generationConfig:{temperature:.25,maxOutputTokens:350}}),signal:AbortSignal.timeout(20000),cache:"no-store"});const d=await r.json().catch(()=>({}));if(!r.ok)return NextResponse.json({error:r.status===429?"Gemini free quota reached. Try later or check AI Studio limits.":r.status===401||r.status===403?"Gemini rejected this key. Check the key and API access.":"Gemini is temporarily unavailable."},{status:r.status===429?429:502});const reply=d?.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||"").join("").trim();return reply?NextResponse.json({reply}):NextResponse.json({error:"Gemini returned no answer."},{status:502})}catch{return NextResponse.json({error:"Could not connect to Gemini."},{status:502})}}
+import { NextRequest, NextResponse } from "next/server";
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export async function POST(request: NextRequest) {
+  let body: any;
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
+  const message = typeof body.message === "string" ? body.message.trim() : "";
+  const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+  if (!message || message.length > 1200) return NextResponse.json({ error: "Enter a question under 1,200 characters." }, { status: 400 });
+  if (!apiKey || apiKey.length > 300) return NextResponse.json({ error: "Paste this hotel's own Google AI Studio API key first." }, { status: 400 });
+  const hotelName = typeof body.hotelName === "string" ? body.hotelName.slice(0, 120) : "the hotel";
+  const faqs = Array.isArray(body.faq) ? body.faq.slice(0, 60).map((x: any) => ({ q: String(x?.q || "").slice(0, 300), a: String(x?.a || "").slice(0, 2000) })) : [];
+  const facts = faqs.map((x: any) => "Question: " + x.q + "\nApproved answer: " + x.a).join("\n\n");
+  const system = "You are a concise, friendly guest information assistant for " + hotelName + ". Reply in the guest's language. Only use the hotel-approved answers below. If information is missing or uncertain, say the hotel team must confirm it. Never invent prices, availability, reservations, amenities, opening hours, transfer arrangements, cancellations, refunds or booking confirmations. Never ask for payment card details, passwords or identity documents.\n\nAPPROVED HOTEL KNOWLEDGE:\n" + (facts || "No approved FAQs have been added yet.");
+  try {
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent", {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: message }] }], generationConfig: { temperature: 0.25, maxOutputTokens: 400 } }),
+      signal: AbortSignal.timeout(20000), cache: "no-store",
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = response.status === 429 ? "This key has reached its current Gemini quota. Check Google AI Studio or try again later."
+        : response.status === 401 || response.status === 403 ? "Gemini rejected this API key. Check its project permissions and model access."
+        : "Gemini is temporarily unavailable. Try again shortly.";
+      return NextResponse.json({ error }, { status: response.status === 429 ? 429 : 502 });
+    }
+    const reply = data?.candidates?.[0]?.content?.parts?.map((p: any) => typeof p.text === "string" ? p.text : "").join("").trim();
+    if (!reply) return NextResponse.json({ error: "Gemini returned an empty answer." }, { status: 502 });
+    return NextResponse.json({ reply });
+  } catch { return NextResponse.json({ error: "Could not connect to Gemini. Please try again." }, { status: 502 }); }
+}
