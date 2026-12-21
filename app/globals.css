@@ -727,3 +727,53 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,t
 
 /* Hotel website URL helper text */
 .field-hint{display:block;margin-top:6px;color:#829078;font-size:9px;line-height:1.55;font-weight:500;letter-spacing:0}
+
+
+/* GuestLoop PWA app shell and phone navigation */
+.topbar-actions{display:flex;align-items:center;gap:12px}
+.mobile-menu{display:none}
+.mobile-app-nav{display:none}
+.install-control{position:relative}
+.install-app-button{min-height:34px;padding:0 12px;border:1px solid rgba(112,137,85,.26);border-radius:9px;background:rgba(255,255,255,.78);color:#536b45;font:700 9px var(--font-display);transition:background .2s ease,transform .2s ease,border-color .2s ease}
+.install-app-button:hover{background:#eef4e5;border-color:#9db77c;transform:translateY(-1px)}
+.install-app-help{position:absolute;z-index:20;right:0;top:calc(100% + 9px);width:min(270px,80vw);padding:13px;border:1px solid rgba(88,108,74,.18);border-radius:12px;background:#fffdf8;color:#5e6858;box-shadow:0 14px 36px rgba(50,64,42,.15);font-size:10px;line-height:1.65}
+.qr-empty-state{max-width:270px;margin:24px auto!important;padding:16px;border:1px dashed rgba(112,137,85,.25);border-radius:10px;background:rgba(243,247,236,.65);color:#74806c!important;font-size:9px!important;line-height:1.7;text-align:center}
+.mobile-app-nav button{border:0;background:transparent;color:#85907c}
+.mobile-app-nav button.active{color:#587746}
+.mobile-app-nav button:focus-visible,.mobile-menu:focus-visible{outline:2px solid #8ba76e;outline-offset:2px}
+@media(max-width:700px){
+  .sidebar{left:0;transform:translateX(-105%);width:min(300px,84vw);background:rgba(255,253,248,.985);border-right:1px solid rgba(68,82,59,.14);box-shadow:16px 0 48px rgba(34,44,29,.18);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+  .sidebar.sidebar-open{left:0;transform:translateX(0)}
+  .sidebar .brand b{color:#303a31}
+  .sidebar .property-select{background:#f7f7f0;border-color:rgba(72,88,60,.14)}
+  .sidebar .property-select select{color:#384235}
+  .sidebar .nav-item{color:#64705e;min-height:44px}
+  .sidebar .nav-item.active{background:#edf3e4;color:#3b5135;box-shadow:inset 3px 0 #8ea96f}
+  .sidebar .user-email{color:#7d8578}
+  .mobile-menu{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid rgba(80,99,65,.16);border-radius:10px;background:#fffdf8;color:#506746;font-size:17px}
+  .topbar{display:flex;gap:9px;justify-content:space-between;padding:0 12px}
+  .breadcrumb{flex:1;min-width:0;font-size:10px}
+  .topbar-actions{gap:7px}
+  .secure-pill{padding:6px 8px;font-size:7px;white-space:nowrap}
+  .install-app-button{min-height:32px;padding:0 9px;font-size:8px}
+  .page-content{padding:20px 13px calc(105px + env(safe-area-inset-bottom))}
+  .mobile-app-nav{position:fixed;z-index:9;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));border-top:1px solid rgba(73,88,62,.16);background:rgba(255,253,248,.96);box-shadow:0 -10px 30px rgba(48,58,41,.08);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+  .mobile-app-nav button{display:flex;min-width:0;min-height:47px;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:10px;font-size:16px}
+  .mobile-app-nav button.active{background:#edf3e5;color:#4d7040}
+  .mobile-app-nav button small{font-size:8px;font-weight:700;letter-spacing:.01em}
+  .nav-backdrop{display:block;position:fixed;z-index:7;inset:0;border:0;background:rgba(32,40,29,.25);backdrop-filter:blur(2px)}
+  .app-footer{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  .qr-layout,.settings-layout,.ai-layout,.knowledge-layout,.services-layout{grid-template-columns:minmax(0,1fr)}
+  .request-table-row{grid-template-columns:1fr;gap:8px}
+  .request-table-row select{grid-column:auto;min-height:40px}
+  .table-tools{flex-wrap:wrap}
+  .table-tools select{max-width:none;width:100%}
+  .guest-chat-form input,.guest-chat-form .guest-submit{min-height:44px}
+  .guest-chat-log{max-height:360px;overflow:auto}
+}
+@media(min-width:701px){
+  .nav-backdrop{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .sidebar,.mobile-app-nav,.install-app-button{transition:none!important}
+}
