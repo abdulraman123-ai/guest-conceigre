@@ -25,7 +25,7 @@ function rateLimited(ip: string) {
 }
 
 export async function POST(request: NextRequest) {
-  let body: { slug?: unknown; message?: unknown };
+  let body: { slug?: unknown; message?: unknown; history?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -41,6 +41,16 @@ export async function POST(request: NextRequest) {
   if (!message || message.length > 800) {
     return NextResponse.json({ error: "Enter a question under 800 characters." }, { status: 400 });
   }
+
+  const history = Array.isArray(body.history)
+    ? body.history.slice(-8).flatMap((turn) => {
+        if (!turn || typeof turn !== "object") return [];
+        const role = (turn as { role?: unknown }).role;
+        const text = (turn as { text?: unknown }).text;
+        if ((role !== "user" && role !== "model") || typeof text !== "string" || !text.trim()) return [];
+        return [{ role, text: text.trim().slice(0, 800) }];
+      })
+    : [];
 
   const forwarded = request.headers.get("x-forwarded-for") || "";
   const ip = (forwarded.split(",")[0] || request.headers.get("x-real-ip") || "unknown").trim();
@@ -138,14 +148,17 @@ export async function POST(request: NextRequest) {
         },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{
-            role: "user",
-            parts: [{
-              text: "APPROVED HOTEL FACTS (JSON):\n" +
-                JSON.stringify(facts) +
-                "\n\nGUEST QUESTION:\n" + message,
-            }],
-          }],
+          contents: [
+            ...history.map((turn) => ({ role: turn.role, parts: [{ text: turn.text }] })),
+            {
+              role: "user",
+              parts: [{
+                text: "APPROVED HOTEL FACTS (JSON):\n" +
+                  JSON.stringify(facts) +
+                  "\n\nGUEST QUESTION:\n" + message,
+              }],
+            },
+          ],
           generationConfig: { temperature: 0.2, maxOutputTokens: 350 },
         }),
         signal: AbortSignal.timeout(20_000),
