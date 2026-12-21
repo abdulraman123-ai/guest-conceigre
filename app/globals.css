@@ -723,3 +723,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,t
 @media(max-width:900px){.services-layout{grid-template-columns:1fr}}
 @media(max-width:700px){.guest-service-grid{grid-template-columns:1fr}.service-form-actions .action-button{width:100%}}
 @media(prefers-reduced-motion:reduce){.panel,.stat-card,.guest-card,.guest-contact,.auth-card,.property-select,.service-admin-card,.guest-service-card,button,a,select,summary,.guest-info-grid>div{transition:none!important;animation:none!important}.panel:hover,.guest-card:hover,.guest-service-card:hover,.guest-info-grid>div:hover{transform:none!important}}
+
+
+/* Hotel website URL helper text */
+.field-hint{display:block;margin-top:6px;color:#829078;font-size:9px;line-height:1.55;font-weight:500;letter-spacing:0}
