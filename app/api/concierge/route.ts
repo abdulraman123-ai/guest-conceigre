@@ -643,8 +643,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Without published facts, do not spend quota or ask a model to guess hotel details.
-    if (!facts.length) {
+    // Only use the static fallback when profile, services and FAQs are all empty.
+    if (!hasVerifiedInformation) {
       return NextResponse.json(
         { reply: verifiedInfoFallback(hotel.name), source: "no-verified-information" },
         { headers: { "Cache-Control": "no-store" } }
