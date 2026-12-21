@@ -81,6 +81,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "This hotel's guest portal is not available." }, { status: 404 });
     }
 
+    const ownerEmail = process.env.GEMINI_OWNER_EMAIL?.trim();
+    if (!ownerEmail) {
+      return NextResponse.json({ error: "The personal AI account is not configured yet." }, { status: 503 });
+    }
+
+    const { data: isPersonalHotel, error: ownerCheckError } = await db.rpc(
+      "guestloop_is_personal_hotel",
+      { p_slug: slug, p_owner_email: ownerEmail }
+    );
+
+    if (ownerCheckError) {
+      return NextResponse.json({ error: "The concierge account could not be verified. Please try again later." }, { status: 503 });
+    }
+    if (!isPersonalHotel) {
+      return NextResponse.json(
+        { error: "AI is not enabled for this hotel account. The GuestLoop owner's Gemini key is reserved for their own hotel workspaces." },
+        { status: 403 }
+      );
+    }
+
     const { data: faqs, error: faqError } = await db
       .from("guestloop_faqs")
       .select("question,answer")
