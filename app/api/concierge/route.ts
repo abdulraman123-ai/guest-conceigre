@@ -64,8 +64,9 @@ export async function POST(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const geminiKey = process.env.GEMINI_API_KEY;
+  const ownerEmail = process.env.GEMINI_OWNER_EMAIL?.trim();
 
-  if (!supabaseUrl || !supabaseKey || !geminiKey) {
+  if (!supabaseUrl || !supabaseKey || !geminiKey || !ownerEmail) {
     return NextResponse.json(
       { error: "The concierge is not fully configured yet. Please contact hotel reception." },
       { status: 503 }
@@ -73,17 +74,29 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const authorization = request.headers.get("authorization") || "";
+    const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
     const db = createClient(supabaseUrl, supabaseKey, {
       auth: { persistSession: false, autoRefreshToken: false },
+      ...(token ? { global: { headers: { Authorization: `Bearer ${token}` } } } : {}),
     });
 
-    const { data: hotel, error: hotelError } = await db
-      .from("guestloop_hotels")
-      .select("id,name")
-      .eq("slug", slug)
-      .eq("is_published", true)
-      .maybeSingle();
+    let currentUser: { id: string; email: string | null } | null = null;
+    if (token) {
+      const { data, error } = await db.auth.getUser(token);
+      if (error || !data.user) {
+        return NextResponse.json({ error: "Your sign-in session has expired. Sign in again to continue." }, { status: 401 });
+      }
+      currentUser = { id: data.user.id, email: data.user.email || null };
+    }
 
+    const hotelQuery = db
+      .from("guestloop_hotels")
+      .select("id,name,is_published")
+      .eq("slug", slug);
+    if (!currentUser) hotelQuery.eq("is_published", true);
+
+    const { data: hotel, error: hotelError } = await hotelQuery.maybeSingle();
     if (hotelError) {
       return NextResponse.json({ error: "The hotel information is temporarily unavailable." }, { status: 502 });
     }
@@ -91,24 +104,39 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "This hotel's guest portal is not available." }, { status: 404 });
     }
 
-    const ownerEmail = process.env.GEMINI_OWNER_EMAIL?.trim();
-    if (!ownerEmail) {
-      return NextResponse.json({ error: "The personal AI account is not configured yet." }, { status: 503 });
-    }
+    if (!hotel.is_published) {
+      if (!currentUser || !currentUser.email || currentUser.email.toLowerCase() !== ownerEmail.toLowerCase()) {
+        return NextResponse.json({ error: "Only the signed-in hotel owner can preview an unpublished portal." }, { status: 403 });
+      }
 
-    const { data: isPersonalHotel, error: ownerCheckError } = await db.rpc(
-      "guestloop_is_personal_hotel",
-      { p_slug: slug, p_owner_email: ownerEmail }
-    );
+      const { data: membership, error: membershipError } = await db
+        .from("guestloop_memberships")
+        .select("role")
+        .eq("hotel_id", hotel.id)
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
 
-    if (ownerCheckError) {
-      return NextResponse.json({ error: "The concierge account could not be verified. Please try again later." }, { status: 503 });
-    }
-    if (!isPersonalHotel) {
-      return NextResponse.json(
-        { error: "AI is not enabled for this hotel account. The GuestLoop owner's Gemini key is reserved for their own hotel workspaces." },
-        { status: 403 }
+      if (membershipError) {
+        return NextResponse.json({ error: "Your hotel workspace access could not be verified." }, { status: 503 });
+      }
+      if (!membership || (membership.role !== "owner" && membership.role !== "admin")) {
+        return NextResponse.json({ error: "Your account does not have permission to preview this hotel." }, { status: 403 });
+      }
+    } else {
+      const { data: isPersonalHotel, error: ownerCheckError } = await db.rpc(
+        "guestloop_is_personal_hotel",
+        { p_slug: slug, p_owner_email: ownerEmail }
       );
+
+      if (ownerCheckError) {
+        return NextResponse.json({ error: "The concierge account could not be verified. Please try again later." }, { status: 503 });
+      }
+      if (!isPersonalHotel) {
+        return NextResponse.json(
+          { error: "AI is not enabled for this hotel account. The GuestLoop owner's Gemini key is reserved for their own hotel workspaces." },
+          { status: 403 }
+        );
+      }
     }
 
     const { data: faqs, error: faqError } = await db
@@ -171,7 +199,7 @@ export async function POST(request: NextRequest) {
       const googleMessage = typeof data?.error?.message === "string" ? data.error.message : "";
       const lowerMessage = googleMessage.toLowerCase();
 
-      let error = "The concierge is temporarily unavailable. Please try again.";
+      let error = "Gemini is temporarily unavailable. Please try again.";
       let status = 502;
 
       if (response.status === 429) {
@@ -180,11 +208,13 @@ export async function POST(request: NextRequest) {
       } else if (response.status === 401) {
         error = "Google rejected the Gemini API key. Check that the key is active and belongs to the connected Google AI Studio project.";
       } else if (response.status === 403 && (lowerMessage.includes("free tier") || lowerMessage.includes("billing"))) {
-        error = "Google has not enabled free-tier generation for this AI Studio project. Check the project's Billing and Free Tier eligibility in Google AI Studio.";
+        error = "Google has not enabled free-tier generation for this AI Studio project. Check the project's billing and free-tier eligibility in Google AI Studio.";
       } else if (response.status === 403) {
         error = "Google denied access to Gemini for this project. Check its API permissions and model access in Google AI Studio.";
       } else if (response.status === 404) {
         error = "Google could not find the configured Gemini model. Check model availability for this AI Studio project.";
+      } else if (response.status >= 500) {
+        error = "Google's Gemini service is having a temporary problem. Please try again shortly.";
       }
 
       return NextResponse.json({ error }, { status });
@@ -200,10 +230,11 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ reply }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
-    return NextResponse.json(
-      { error: "The concierge is temporarily unavailable. Please contact reception." },
-      { status: 502 }
-    );
+  } catch (error) {
+    console.error("GuestLoop concierge request failed.", error);
+    const message = error instanceof Error && error.name === "TimeoutError"
+      ? "The concierge took too long to respond. Please try again."
+      : "The concierge is temporarily unavailable. Please contact reception.";
+    return NextResponse.json({ error: message }, { status: 502 });
   }
 }

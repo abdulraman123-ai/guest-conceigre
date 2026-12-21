@@ -777,3 +777,76 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,t
 @media(prefers-reduced-motion:reduce){
   .sidebar,.mobile-app-nav,.install-app-button{transition:none!important}
 }
+
+
+/* GuestLoop concierge chat: responsive messaging layout */
+.ai-layout.concierge-layout{grid-template-columns:minmax(0,1.6fr) minmax(250px,.72fr);gap:16px;align-items:stretch}
+.concierge-chat-panel{display:flex;min-width:0;min-height:clamp(560px,calc(100dvh - 250px),820px);flex-direction:column;overflow:hidden;padding:0;background:linear-gradient(155deg,rgba(255,255,255,.97),rgba(248,248,240,.96));border:1px solid rgba(82,93,74,.14);box-shadow:0 16px 42px rgba(59,69,47,.055)}
+.concierge-chat-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:21px 23px;border-bottom:1px solid rgba(82,93,74,.12)}
+.concierge-chat-header>div:first-child{min-width:0}
+.concierge-chat-header small,.concierge-message-content>small{display:block;color:#83936e;font:800 8px var(--font-display);letter-spacing:.15em}
+.concierge-chat-header h2{margin:8px 0 5px;color:#303a31;font:650 19px var(--font-display);overflow-wrap:anywhere}
+.concierge-chat-header p{margin:0;color:#7b8376;font-size:10px;line-height:1.55}
+.concierge-chat-actions{display:flex;align-items:center;gap:12px;flex:0 0 auto}
+.concierge-chat-actions button{font-size:9px}
+.concierge-status{padding:6px 9px;border-radius:30px;font:800 7px var(--font-display);letter-spacing:.1em}
+.concierge-status.live{background:#edf5e5;color:#5f7b48}
+.concierge-status.draft{background:#f5f0e6;color:#8a795d}
+.concierge-transcript{display:flex;min-height:360px;max-height:calc(100dvh - 425px);flex:1;flex-direction:column;gap:18px;overflow:auto;padding:23px 22px;scroll-behavior:smooth}
+.concierge-message{display:flex;max-width:min(88%,680px);align-items:flex-start;gap:10px}
+.concierge-message.user{align-self:flex-end;flex-direction:row-reverse}
+.concierge-message.error{max-width:100%}
+.concierge-avatar{display:grid;width:31px;height:31px;flex:0 0 31px;place-items:center;border:1px solid rgba(97,121,77,.17);border-radius:50%;background:#edf3e5;color:#526a45;font:700 11px var(--font-display)}
+.concierge-message.user .concierge-avatar{background:#425a49;color:#fff;border-color:#425a49}
+.concierge-message-content{min-width:0}
+.concierge-message-content>small{margin:0 0 6px 2px;color:#909986;font-size:7px}
+.concierge-message.user .concierge-message-content>small{text-align:right}
+.concierge-bubble{padding:12px 14px;border:1px solid rgba(83,97,73,.12);border-radius:4px 14px 14px 14px;background:#fff;color:#465044;box-shadow:0 4px 14px rgba(48,59,40,.035)}
+.concierge-bubble p{margin:0;color:inherit;font-size:11px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.concierge-message.user .concierge-bubble{border-color:#405849;border-radius:14px 4px 14px 14px;background:#405849;color:#fff}
+.concierge-message.error .concierge-bubble{border-color:rgba(174,88,72,.2);background:#fff3ef;color:#8d4539}
+.concierge-typing{display:flex;align-items:center;gap:5px;min-width:64px}
+.concierge-typing span{width:6px;height:6px;border-radius:50%;background:#829a6c;animation:concierge-pulse 1s ease-in-out infinite}
+.concierge-typing span:nth-child(2){animation-delay:.15s}
+.concierge-typing span:nth-child(3){animation-delay:.3s}
+@keyframes concierge-pulse{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+.concierge-composer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:16px 18px;border-top:1px solid rgba(82,93,74,.12);background:rgba(255,255,255,.72)}
+.concierge-composer textarea{display:block;width:100%;min-width:0;min-height:48px;max-height:150px;resize:vertical;padding:13px 14px;border:1px solid rgba(86,101,72,.2);border-radius:11px;background:#fff;color:#364236;font:400 12px/1.5 var(--font-body);outline:none}
+.concierge-composer textarea:focus{border-color:#9bb47c;box-shadow:0 0 0 3px rgba(151,181,119,.15)}
+.concierge-composer .action-button{min-width:112px;min-height:47px;align-self:stretch;padding:0 16px;border-radius:11px;font-size:10px}
+.concierge-composer>small{grid-column:1/-1;color:#8c9486;font-size:8px;line-height:1.5}
+.concierge-knowledge-panel{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:23px;background:linear-gradient(150deg,#fffef9,#f1f3e9);color:#4b5648;border:1px solid rgba(82,93,74,.13)}
+.concierge-knowledge-panel>small{color:#83936e;font:800 8px var(--font-display);letter-spacing:.15em}
+.concierge-knowledge-panel h2{margin:14px 0;color:#303a31;font:600 22px/1.2 var(--font-display)}
+.concierge-knowledge-panel>p{margin:0;color:#7c8577;font-size:10px;line-height:1.75}
+.concierge-faq-count{display:flex;align-items:baseline;gap:10px;margin:8px 0 15px;padding:13px 15px;width:100%;border:1px solid rgba(108,132,83,.16);border-radius:12px;background:rgba(232,240,223,.72)}
+.concierge-faq-count strong{color:#526b45;font:600 28px var(--font-display);font-variant-numeric:tabular-nums}
+.concierge-faq-count span{color:#7a866f;font-size:9px}
+.concierge-portal-state{display:flex;align-items:center;gap:10px;width:100%;margin:22px 0 14px;padding:12px;border:1px solid rgba(83,97,73,.13);border-radius:10px;background:rgba(255,255,255,.72)}
+.concierge-portal-state>span{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#9b8d73}
+.concierge-portal-state>span.is-live{background:#6d9255;box-shadow:0 0 0 4px rgba(109,146,85,.12)}
+.concierge-portal-state b,.concierge-portal-state small{display:block}
+.concierge-portal-state b{color:#4c5d45;font-size:9px}
+.concierge-portal-state small{margin-top:4px;color:#92998a;font-size:8px;line-height:1.5}
+.concierge-knowledge-panel>.text-link{margin-top:4px;color:#627e4f}
+@media(max-width:930px){.ai-layout.concierge-layout{grid-template-columns:minmax(0,1fr)}.concierge-chat-panel{min-height:570px}.concierge-transcript{max-height:none;min-height:380px}}
+@media(max-width:700px){
+ .concierge-layout{gap:12px}
+ .concierge-chat-panel{min-height:64svh;max-height:none;border-radius:15px}
+ .concierge-chat-header{padding:16px 14px;gap:8px}
+ .concierge-chat-header h2{font-size:17px}
+ .concierge-chat-actions{gap:7px}
+ .concierge-chat-actions .text-link{font-size:8px}
+ .concierge-status{padding:5px 7px}
+ .concierge-transcript{min-height:280px;padding:16px 12px;gap:15px}
+ .concierge-message{max-width:94%;gap:7px}
+ .concierge-avatar{width:28px;height:28px;flex-basis:28px}
+ .concierge-bubble{padding:11px 12px}
+ .concierge-bubble p{font-size:11px}
+ .concierge-composer{grid-template-columns:minmax(0,1fr);padding:12px;gap:8px}
+ .concierge-composer textarea{min-height:48px;max-height:110px}
+ .concierge-composer .action-button{width:100%;min-height:44px}
+ .concierge-composer>small{grid-column:1}
+ .concierge-knowledge-panel{padding:18px}
+}
+@media(prefers-reduced-motion:reduce){.concierge-typing span{animation:none!important}.concierge-transcript{scroll-behavior:auto}}
