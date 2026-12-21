@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
     `Other policies and FAQs: ${(h.faq || "Not provided").slice(0,1500)}`
   ].join("\n");
 
-  const model = "gemini-2.5-flash";
+  const model = "gemini-3.5-flash-lite";
   try {
     const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
