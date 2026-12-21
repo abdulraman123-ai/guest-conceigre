@@ -1,13 +1,5 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
-export const metadata: Metadata = {
-  title: "Sometimes Hotel | Guest Concierge",
-  description: "A boutique stay in the heart of Beyoğlu, Istanbul. Explore rooms, discover the neighbourhood and contact our team.",
-  applicationName: "Sometimes Hotel",
-  metadataBase: new URL("https://guest-concierge-abdulraman123-ais-projects.vercel.app"),
-  openGraph: { title: "Sometimes Hotel | Guest Concierge", description: "A boutique stay in Istanbul.", type: "website", locale: "en_US", siteName: "Sometimes Hotel" },
-  twitter: { card: "summary_large_image", title: "Sometimes Hotel | Guest Concierge", description: "A boutique stay in Istanbul." }
-};
-export default function RootLayout({children}:{children:React.ReactNode}) {
-  return <html lang="en"><body>{children}</body></html>;
-}
+export const metadata:Metadata={title:"GuestLoop — Hotel Operations",description:"A digital guest desk for independent hotels. Manage guest requests, publish hotel information and create QR codes.",applicationName:"GuestLoop",robots:{index:true,follow:true},openGraph:{title:"GuestLoop — Hotel Operations",description:"A calmer way to run guest requests and hotel information.",type:"website"}};
+export const viewport:Viewport={width:"device-width",initialScale:1,colorScheme:"dark",themeColor:"#09090e"};
+export default function RootLayout({children}:Readonly<{children:React.ReactNode}>){return <html lang="en"><body>{children}</body></html>}
