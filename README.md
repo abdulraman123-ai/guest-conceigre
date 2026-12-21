@@ -1,34 +1,29 @@
-# Sometimes Hotel Guest Concierge
+# GuestLoop — hotel guest experience workspace
 
-A bilingual (English/Turkish) hotel guest-information and reservation-enquiry concept demo. The original Axion Marketplace repository is not modified.
+GuestLoop is a prototype SaaS workspace for independent hotels: hotel profile setup, AI concierge testing with a bring-your-own-key (BYOK) Gemini integration, a guest portal preview, QR-code preview, and a local sample guest-request inbox.
 
 ## Run locally
-
 ```bash
 npm install
-cp .env.example .env.local
 npm run dev
 ```
 
-## Enable the live AI concierge
+## AI setup — no AI API bill for GuestLoop
+1. A hotel owner creates their own API key at https://aistudio.google.com/apikey.
+2. Open **AI concierge** in the dashboard and paste the key.
+3. The key is held in browser session storage and sent in the request header to the GuestLoop API route for test calls. GuestLoop does not store the key or pay for model usage.
+4. Check the active model's free-tier availability and quotas in Google AI Studio.
 
-1. Create an API key in [Google AI Studio](https://aistudio.google.com/apikey).
-2. Add the key to `.env.local` as `GEMINI_API_KEY`.
-3. Optionally set `GEMINI_MODEL`; the current default is `gemini-3.8-flash`.
-4. Restart the development server.
+The API route currently uses Gemini 2.5 Flash. Google's free tier is model-, account- and project-dependent, has request/token quotas, and is not unlimited or guaranteed for production. Free-tier data handling differs from paid-tier data handling. Avoid sending sensitive guest data.
 
-On Vercel, add `GEMINI_API_KEY` as an encrypted environment variable for Production, Preview and Development, then redeploy. Never use a `NEXT_PUBLIC_` prefix for this key.
+## Important current prototype limits
+- Hotel profile and sample request records are stored in the current browser's local storage only.
+- The Gemini key is stored in session storage on the current browser only. It is not persisted to a server database.
+- The QR code and guest portal are preview-only. They do not yet share a persistent hotel profile across devices.
+- Guest request submission, staff notifications, user authentication, multi-tenant isolation, database persistence and production key management are not yet implemented.
+- Do not deploy this prototype as a live hotel service until a dedicated database and authentication are added, hotel data is persisted securely, and guest-facing AI is routed through a protected per-hotel key vault.
 
-Google AI Studio may offer a no-cost API tier, but availability, supported models and rate limits depend on Google's current account/project eligibility and quotas. Check the usage and limits displayed in your AI Studio account. If no key is configured, the site uses its clearly labelled guided-demo responses instead of pretending to be live AI.
-
-## Assistant safeguards
-
-- The model is instructed to answer only from the hotel facts included in the server prompt.
-- It must not invent room rates, availability, reservations, cancellation terms or services.
-- Guest enquiries are not stored or delivered to hotel staff by this demo.
-- Room availability and rates are not live-connected.
-- Verify all services, contact details and reservation information directly with the hotel.
-
-## Important demo limitations
-
-This is an independent concept demonstration, not the hotel's official website and not affiliated with or approved by the property. Photos are illustrative stock photography. Replace and verify all hotel-specific content, imagery, policies, branding and contact details with the actual hotel's permission before offering a production installation.
+## Build
+```bash
+npm run build
+```
