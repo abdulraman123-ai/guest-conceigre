@@ -27,6 +27,8 @@ export default function HomePage(){
  const [editingService,setEditingService]=useState("");
  const [requestFilter,setRequestFilter]=useState("All"),[search,setSearch]=useState(""),[room,setRoom]=useState(""),[qr,setQr]=useState(""),[websiteQr,setWebsiteQr]=useState("");
  const [aiQuestion,setAiQuestion]=useState(""),[aiMessages,setAiMessages]=useState<ConciergeMessage[]>([]),[aiBusy,setAiBusy]=useState(false);
+ const [aiStatus,setAiStatus]=useState("");
+ const [aiConnection,setAiConnection]=useState<{status:"idle"|"checking"|"connected"|"error";message:string;model?:string;latencyMs?:number}>({status:"idle",message:"Not tested"});
  const transcriptRef=useRef<HTMLDivElement|null>(null);
  const hotel=hotels.find(x=>x.id===hotelId)||hotels[0]||null;
  const approvedFaqs=faqs.filter(item=>item.is_public);
@@ -87,9 +89,13 @@ export default function HomePage(){
   event.preventDefault();
   const currentQuestion=aiQuestion.trim();
   if(!hotel||!currentQuestion||aiBusy)return;
+  const userId="user-"+Date.now();
+  const assistantId="assistant-"+(Date.now()+1);
   setAiQuestion("");
   setAiBusy(true);
-  setAiMessages(previous=>[...previous,{id:"user-"+Date.now(),role:"user",text:currentQuestion}]);
+  setAiStatus("Preparing your message…");
+  setAiMessages(previous=>[...previous,{id:userId,role:"user",text:currentQuestion}]);
+  let assistantText="";
   try{
    const db=getSupabase();
    const {data:{session},error:sessionError}=await db.auth.getSession();
@@ -102,17 +108,87 @@ export default function HomePage(){
    const response=await fetch("/api/concierge",{
     method:"POST",
     headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},
-    body:JSON.stringify({slug:hotel.slug,message:currentQuestion,history}),
+    body:JSON.stringify({slug:hotel.slug,message:currentQuestion,history,stream:true}),
     cache:"no-store"
    });
-   const data=await response.json().catch(()=>({}));
-   if(!response.ok)throw new Error(typeof data?.error==="string"?data.error:"The concierge could not answer. Please try again.");
-   if(typeof data?.reply!=="string"||!data.reply.trim())throw new Error("The concierge returned an empty answer. Please try again.");
-   setAiMessages(previous=>[...previous,{id:"assistant-"+Date.now(),role:"assistant",text:data.reply.trim()}]);
+   if(!response.ok){
+    const data=await response.json().catch(()=>({}));
+    throw new Error(typeof data?.error==="string"?data.error:"The concierge could not answer. Please try again.");
+   }
+
+   const contentType=response.headers.get("content-type")||"";
+   if(contentType.includes("application/json")){
+    const data=await response.json();
+    if(typeof data?.reply!=="string"||!data.reply.trim())throw new Error("The concierge returned an empty answer.");
+    setAiMessages(previous=>[...previous,{id:assistantId,role:"assistant",text:data.reply.trim()}]);
+    setAiStatus("");
+    return;
+   }
+
+   if(!response.body)throw new Error("The concierge connection closed before a reply arrived.");
+   const reader=response.body.getReader();
+   const decoder=new TextDecoder();
+   let pending="";
+   let streamFinished=false;
+   const consumeEvent=(block:string)=>{
+    const raw=block.split(/\r?\n/).filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trim()).join("\n");
+    if(!raw)return;
+    const event=JSON.parse(raw);
+    if(event.type==="status"){setAiStatus(typeof event.message==="string"?event.message:"Connecting to Gemini…");return}
+    if(event.type==="delta"&&typeof event.text==="string"){
+     assistantText+=event.text;
+     setAiStatus("Gemini is replying…");
+     setAiMessages(previous=>{
+      const existing=previous.findIndex(item=>item.id===assistantId);
+      if(existing<0)return [...previous,{id:assistantId,role:"assistant",text:assistantText}];
+      return previous.map((item,index)=>index===existing?{...item,text:assistantText}:item);
+     });
+     return;
+    }
+    if(event.type==="done"){streamFinished=true;setAiStatus("");return}
+    if(event.type==="error")throw new Error(typeof event.error==="string"?event.error:"Gemini could not complete this reply.");
+   };
+
+   while(true){
+    const chunk=await reader.read();
+    if(chunk.done)break;
+    pending+=decoder.decode(chunk.value,{stream:true});
+    const blocks=pending.split(/\r?\n\r?\n/);
+    pending=blocks.pop()||"";
+    for(const block of blocks)consumeEvent(block);
+   }
+   pending+=decoder.decode();
+   if(pending.trim())consumeEvent(pending);
+   if(!streamFinished&&!assistantText.trim())throw new Error("The connection ended before Gemini returned a reply. Please try again.");
+   if(!streamFinished&&assistantText.trim())throw new Error("The connection ended before Gemini finished its reply. Your partial answer is kept; resend to get a complete reply.");
   }catch(error){
    setAiMessages(previous=>[...previous,{id:"error-"+Date.now(),role:"error",text:messageOf(error)}]);
   }finally{
+   setAiStatus("");
    setAiBusy(false);
+  }
+ }
+
+ async function runGeminiTest(){
+  if(!hotel||aiBusy||aiConnection.status==="checking")return;
+  setAiConnection({status:"checking",message:"Checking Gemini with a real API request…"});
+  try{
+   const db=getSupabase();
+   const {data:{session},error:sessionError}=await db.auth.getSession();
+   if(sessionError)throw sessionError;
+   if(!session?.access_token)throw new Error("Sign in again before testing Gemini.");
+   const started=Date.now();
+   const response=await fetch("/api/concierge",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},
+    body:JSON.stringify({slug:hotel.slug,message:"Check the Gemini connection.",mode:"diagnostic"}),
+    cache:"no-store"
+   });
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok||data?.ok!==true)throw new Error(typeof data?.error==="string"?data.error:"Gemini connection test failed.");
+   setAiConnection({status:"connected",message:"Gemini responded successfully.",model:data.model,latencyMs:typeof data.latencyMs==="number"?data.latencyMs:Date.now()-started});
+  }catch(error){
+   setAiConnection({status:"error",message:messageOf(error)});
   }
  }
 
@@ -131,7 +207,11 @@ export default function HomePage(){
   <section className="panel concierge-chat-panel">
    <header className="concierge-chat-header">
     <div><small>GUESTLOOP CONCIERGE</small><h2>{hotel.name}</h2><p>{hotel.is_published?"Your guest portal is live.":"Private workspace preview. Guests cannot access this portal yet."}</p></div>
-    <div className="concierge-chat-actions"><span className={hotel.is_published?"concierge-status live":"concierge-status draft"}>{hotel.is_published?"LIVE":"DRAFT"}</span><button type="button" className="text-link" onClick={()=>setAiMessages([])} disabled={!aiMessages.length&&!aiBusy}>Clear chat</button></div>
+    <div className="concierge-chat-actions">
+     <span className={hotel.is_published?"concierge-status live":"concierge-status draft"}>{hotel.is_published?"LIVE":"DRAFT"}</span>
+     <button type="button" className="text-link" onClick={runGeminiTest} disabled={aiBusy||aiConnection.status==="checking"}>{aiConnection.status==="checking"?"Testing…":"Test Gemini"}</button>
+     <button type="button" className="text-link" onClick={()=>setAiMessages([])} disabled={!aiMessages.length&&!aiBusy}>Clear chat</button>
+    </div>
    </header>
    <div className="concierge-transcript" ref={transcriptRef} aria-live="polite" aria-label="Concierge conversation">
     <div className="concierge-message assistant">
@@ -142,7 +222,7 @@ export default function HomePage(){
      <span className="concierge-avatar">{message.role==="user"?"Y":"G"}</span>
      <div className="concierge-message-content"><small>{message.role==="user"?"YOU":message.role==="error"?"MESSAGE NOT SENT":"GUESTLOOP CONCIERGE"}</small><div className="concierge-bubble"><p>{message.text}</p></div></div>
     </div>)}
-    {aiBusy&&<div className="concierge-message assistant"><span className="concierge-avatar">G</span><div className="concierge-message-content"><small>GUESTLOOP CONCIERGE</small><div className="concierge-bubble concierge-typing"><span></span><span></span><span></span></div></div></div>}
+    {aiBusy&&<div className="concierge-message assistant"><span className="concierge-avatar">G</span><div className="concierge-message-content"><small>GUESTLOOP CONCIERGE</small><div className="concierge-bubble concierge-typing"><span></span><span></span><span></span><p>{aiStatus||"Preparing your reply…"}</p></div></div></div>}
    </div>
    <form className="concierge-composer" onSubmit={askAI}>
     <textarea value={aiQuestion} onChange={event=>setAiQuestion(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();event.currentTarget.form?.requestSubmit()}}} required maxLength={800} rows={2} placeholder="Message your concierge…" aria-label="Message your concierge"/>
@@ -153,8 +233,9 @@ export default function HomePage(){
   <aside className="panel ai-explainer concierge-knowledge-panel">
    <small>YOUR KNOWLEDGE BASE</small><h2>Verified hotel answers.</h2>
    <div className="concierge-faq-count"><strong>{approvedFaqs.length}</strong><span>published FAQ answers</span></div>
-   {approvedFaqs.length?<p>Your concierge can refer to the {approvedFaqs.length} approved {approvedFaqs.length===1?"answer":"answers"} published by your team.</p>:<p>No approved FAQ answers have been published yet. You can still test the chat, but it must direct guests to reception when it cannot verify an answer.</p>}
+   {approvedFaqs.length?<p>Your concierge can refer to the {approvedFaqs.length} approved {approvedFaqs.length===1?"answer":"answers"} published by your team.</p>:<p>No approved FAQ answers have been published yet. The chat will give a safe local response instead of asking Gemini to guess hotel details. Use Test Gemini to check the live AI connection.</p>}
    <div className="concierge-portal-state"><span className={hotel.is_published?"is-live":"is-draft"}></span><div><b>{hotel.is_published?"Guest portal is live":"Guest portal is in draft"}</b><small>{hotel.is_published?"Guests can open the published portal.":"Only signed-in workspace owners can preview it."}</small></div></div>
+   <div className={"concierge-ai-check "+aiConnection.status} role="status" aria-live="polite"><b>{aiConnection.status==="connected"?"Gemini connection verified":aiConnection.status==="error"?"Gemini connection needs attention":aiConnection.status==="checking"?"Testing Gemini":"Gemini connection not tested"}</b><small>{aiConnection.message}{aiConnection.model?" Model: "+aiConnection.model:""}{typeof aiConnection.latencyMs==="number"?" · "+(aiConnection.latencyMs/1000).toFixed(1)+"s":""}</small></div>
    <button type="button" className="text-link" onClick={()=>setTab("Knowledge base")}>Manage approved answers</button>
   </aside>
  </div>}
