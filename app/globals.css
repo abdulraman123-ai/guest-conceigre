@@ -850,3 +850,16 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,t
  .concierge-knowledge-panel{padding:18px}
 }
 @media(prefers-reduced-motion:reduce){.concierge-typing span{animation:none!important}.concierge-transcript{scroll-behavior:auto}}
+
+
+/* Gemini connection test feedback and streaming state */
+.concierge-ai-check{display:grid;gap:5px;width:100%;margin:18px 0 12px;padding:12px 13px;border:1px solid rgba(91,108,76,.15);border-radius:10px;background:rgba(255,255,255,.68)}
+.concierge-ai-check b{color:#526348;font-size:9px}
+.concierge-ai-check small{color:#7f8979;font-size:8px;line-height:1.6;overflow-wrap:anywhere}
+.concierge-ai-check.connected{border-color:rgba(102,149,79,.3);background:#f0f6e9}
+.concierge-ai-check.error{border-color:rgba(173,95,77,.24);background:#fff4ef}
+.concierge-ai-check.error b{color:#975546}
+.concierge-ai-check.checking{background:#f4f4eb}
+.concierge-typing{flex-wrap:wrap}
+.concierge-typing p{flex-basis:100%;margin:3px 0 0!important;color:#78866d!important;font-size:8px!important;white-space:normal!important}
+@media(max-width:700px){.concierge-chat-actions{flex-wrap:wrap;justify-content:flex-end}.concierge-chat-actions button{font-size:8px}}
