@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import "./dashboard.css";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 type Hotel = { name: string; slug: string; address: string; phone: string; language: string; wifi: string; checkin: string; checkout: string; breakfast: string; faq: string };
 type RequestItem = { id: string; guest: string; room: string; type: string; time: string; status: "New" | "In progress" | "Done" };
@@ -55,5 +56,5 @@ export default function DashboardPage(){
  </main>
 }
 
-function Field({label,children,full=false}:{label:string;children:React.ReactNode;full?:boolean}){return <label className={"gl-field"+(full?" full":"")}><span>{label}</span>{children}</label>}
+function Field({label,children,full=false}:{label:string;children:ReactNode;full?:boolean}){return <label className={"gl-field"+(full?" full":"")}><span>{label}</span>{children}</label>}
 function RequestTable({requests,onStatus}:{requests:RequestItem[];onStatus:(id:string,status:RequestItem["status"])=>void}){return <div className="gl-table-wrap"><table className="gl-table"><thead><tr><th>REQUEST</th><th>GUEST / ROOM</th><th>RECEIVED</th><th>STATUS</th></tr></thead><tbody>{requests.length===0?<tr><td colSpan={4} className="gl-empty">No requests in this local demo.</td></tr>:requests.map(r=><tr key={r.id}><td><b>{r.type}</b><small>{r.id} · Sample data</small></td><td>{r.guest}</td><td>{r.time}</td><td><select className={"gl-status-select "+r.status.toLowerCase().replace(" ","-")} value={r.status} onChange={e=>onStatus(r.id,e.target.value as RequestItem["status"])}><option>New</option><option>In progress</option><option>Done</option></select></td></tr>)}</tbody></table></div>}
