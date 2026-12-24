@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 function getToken(request: NextRequest) {
   const authorization = request.headers.get("authorization") || "";
-  return authorization.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim() || "";
+  return authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
 }
 
 async function getOwnerDb(request: NextRequest, hotelId: string) {
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     const hotelId = typeof body.hotel_id === "string" ? body.hotel_id : "";
     const apiKey = typeof body.api_key === "string" ? body.api_key.trim() : "";
     if (!hotelId) return NextResponse.json({ error: "Hotel is required." }, { status: 400 });
-    if (apiKey.length < 20 || apiKey.length > 256 || /\\s/.test(apiKey)) {
+    if (apiKey.length < 20 || apiKey.length > 256 || /\s/.test(apiKey)) {
       return NextResponse.json({ error: "Enter a valid Gemini API key from the hotel's Google AI Studio project." }, { status: 400 });
     }
     const db = await getOwnerDb(request, hotelId);
