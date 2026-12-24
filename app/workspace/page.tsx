@@ -8,9 +8,11 @@ type Hotel = { id:string; name:string; slug:string; address:string|null; city:st
 type Faq = { id:string; question:string; answer:string; is_public:boolean; sort_order:number };
 type GuestRequest = { id:string; guest_name:string; guest_email:string|null; guest_phone:string|null; room_number:string|null; request_type:string; details:string; status:"New"|"In progress"|"Done"; created_at:string };
 type Service = {id:string;name:string;category:string;description:string;availability:string|null;contact_phone:string|null;contact_email:string|null;is_public:boolean;sort_order:number};
-type Tab = "Overview"|"Guest requests"|"Hotel services"|"Concierge chat"|"Knowledge base"|"QR codes"|"Settings";
+type Tab = "Overview"|"Guest requests"|"Hotel services"|"Concierge chat"|"Knowledge base"|"QR codes"|"Team"|"Plans & billing"|"Settings";
 type ConciergeMessage = { id:string; role:"user"|"assistant"|"error"; text:string };
-const nav:Tab[]=["Overview","Guest requests","Hotel services","Concierge chat","Knowledge base","QR codes","Settings"];
+type TeamMember = { user_id:string; email:string; role:"owner"|"admin"|"staff"; created_at:string };
+type PlanOption = { plan_code:string; name:string; monthly_price_cents:number; currency:string; monthly_ai_messages:number; max_team_members:number; max_properties:number; display_order:number };
+const nav:Tab[]=["Overview","Guest requests","Hotel services","Concierge chat","Knowledge base","QR codes","Team","Plans & billing","Settings"];
 const slugify=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,42)||"hotel";
 const messageOf=(e:unknown)=>e instanceof Error?e.message:"Something went wrong. Please try again.";
 const normaliseWebsite=(value:string)=>{const trimmed=value.trim();if(!trimmed)return "";const candidate=/^https?:\/\//i.test(trimmed)?trimmed:"https://"+trimmed;try{const parsed=new URL(candidate);if(!["http:","https:"].includes(parsed.protocol)||!parsed.hostname||parsed.username||parsed.password)return "";return parsed.toString()}catch{return ""}};
@@ -29,6 +31,9 @@ export default function HomePage(){
  const [aiQuestion,setAiQuestion]=useState(""),[aiMessages,setAiMessages]=useState<ConciergeMessage[]>([]),[aiBusy,setAiBusy]=useState(false);
  const [aiStatus,setAiStatus]=useState("");
  const [aiConnection,setAiConnection]=useState<{status:"idle"|"checking"|"connected"|"error";message:string;model?:string;latencyMs?:number}>({status:"idle",message:"Not tested"});
+ const [planSummary,setPlanSummary]=useState<any>(null),[planOptions,setPlanOptions]=useState<PlanOption[]>([]);
+ const [billingSetup,setBillingSetup]=useState<any>(null),[billingBusy,setBillingBusy]=useState(false);
+ const [team,setTeam]=useState<TeamMember[]>([]),[teamBusy,setTeamBusy]=useState(false),[inviteEmail,setInviteEmail]=useState(""),[inviteRole,setInviteRole]=useState<"admin"|"staff">("staff"),[inviteLink,setInviteLink]=useState("");
  const transcriptRef=useRef<HTMLDivElement|null>(null);
  const hotel=hotels.find(x=>x.id===hotelId)||hotels[0]||null;
  const approvedFaqs=faqs.filter(item=>item.is_public);
@@ -54,6 +59,27 @@ export default function HomePage(){
    db.from("guestloop_requests").select("*").eq("hotel_id",hotel.id).order("created_at",{ascending:false}).limit(100),
    db.from("guestloop_services").select("*").eq("hotel_id",hotel.id).order("sort_order").limit(100)
   ]).then(([f,r,s])=>{if(f.error)throw f.error;if(r.error)throw r.error;if(s.error)throw s.error;setFaqs((f.data||[]) as Faq[]);setRequests((r.data||[]) as GuestRequest[]);setServices((s.data||[]) as Service[])}).catch(e=>setError(messageOf(e))).finally(()=>setLoading(false))},[hotelId]);
+ useEffect(()=>{
+  if(!hotel){setPlanSummary(null);setTeam([]);setPlanOptions([]);return}
+  let active=true;
+  const db=getSupabase();
+  Promise.all([
+   db.rpc("guestloop_get_plan_summary",{p_hotel_id:hotel.id}),
+   db.rpc("guestloop_list_hotel_team",{p_hotel_id:hotel.id}),
+   db.from("guestloop_plans").select("plan_code,name,monthly_price_cents,currency,monthly_ai_messages,max_team_members,max_properties,display_order").order("display_order")
+  ]).then(([summary,teamResult,plansResult])=>{
+   if(!active)return;
+   if(summary.error)throw summary.error;
+   if(plansResult.error)throw plansResult.error;
+   setPlanSummary(summary.data);
+   setPlanOptions((plansResult.data||[]) as PlanOption[]);
+   if(!teamResult.error)setTeam((teamResult.data||[]) as TeamMember[]);
+  }).catch(e=>{if(active)setError(messageOf(e))});
+  return()=>{active=false};
+ },[hotelId]);
+ useEffect(()=>{
+  fetch("/api/billing/status",{cache:"no-store"}).then(r=>r.json()).then(data=>setBillingSetup(data)).catch(()=>setBillingSetup({configured:false}));
+ },[]);
  useEffect(()=>{setAiMessages([]);setAiQuestion("")},[hotelId]);
  useEffect(()=>{const node=transcriptRef.current;if(node)node.scrollTo({top:node.scrollHeight,behavior:"smooth"})},[aiMessages,aiBusy]);
  useEffect(()=>{if(!hotel)return;setHotelName(hotel.name);setAddress(hotel.address||"");setCity(hotel.city||"");setCountry(hotel.country||"");setPhone(hotel.phone||"");setContactEmail(hotel.contact_email||"");setWebsite(hotel.website||"");setDescription(hotel.description||"");setCheckin(hotel.checkin_time||"15:00");setCheckout(hotel.checkout_time||"11:00");setWifi(hotel.wifi_name||"");setWifiPass(hotel.wifi_password||"");setWifiPassPublic(Boolean(hotel.wifi_password_public))},[hotelId]);
@@ -186,6 +212,76 @@ export default function HomePage(){
   }
  }
 
+ async function inviteTeamMember(event:FormEvent){
+  event.preventDefault();
+  if(!hotel||!inviteEmail.trim()||teamBusy)return;
+  setTeamBusy(true);setInviteLink("");
+  try{
+   const {data,error:e}=await getSupabase().rpc("guestloop_create_team_invite",{
+    p_hotel_id:hotel.id,p_email:inviteEmail.trim(),p_role:inviteRole
+   });
+   if(e)throw e;
+   const link=window.location.origin+"/invite/"+data;
+   setInviteLink(link);setInviteEmail("");
+   notify("Invitation link created. Send it to the invited email address.");
+  }catch(e){setError(messageOf(e))}
+  finally{setTeamBusy(false)}
+ }
+
+ async function removeTeamMember(member:TeamMember){
+  if(!hotel||!window.confirm("Remove "+member.email+" from this hotel?"))return;
+  try{
+   const {error:e}=await getSupabase().rpc("guestloop_remove_team_member",{
+    p_hotel_id:hotel.id,p_user_id:member.user_id
+   });
+   if(e)throw e;
+   setTeam(p=>p.filter(item=>item.user_id!==member.user_id));
+   notify("Team member removed.");
+  }catch(e){setError(messageOf(e))}
+ }
+
+ async function startPlanCheckout(planCode:string){
+  if(!hotel||billingBusy||planCode==="free")return;
+  setBillingBusy(true);
+  try{
+   const {data:{session},error:sessionError}=await getSupabase().auth.getSession();
+   if(sessionError)throw sessionError;
+   if(!session?.access_token)throw new Error("Sign in again before upgrading.");
+   const response=await fetch("/api/billing/checkout",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},
+    body:JSON.stringify({hotel_id:hotel.id,plan_code:planCode}),
+    cache:"no-store"
+   });
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data?.error||"Could not start checkout.");
+   if(typeof data?.checkout_url!=="string")throw new Error("Paddle did not return a checkout link.");
+   window.location.assign(data.checkout_url);
+  }catch(e){setError(messageOf(e))}
+  finally{setBillingBusy(false)}
+ }
+
+ async function openBillingPortal(){
+  if(!hotel||billingBusy)return;
+  setBillingBusy(true);
+  try{
+   const {data:{session},error:sessionError}=await getSupabase().auth.getSession();
+   if(sessionError)throw sessionError;
+   if(!session?.access_token)throw new Error("Sign in again to manage billing.");
+   const response=await fetch("/api/billing/portal",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},
+    body:JSON.stringify({hotel_id:hotel.id}),
+    cache:"no-store"
+   });
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data?.error||"Could not open billing portal.");
+   if(typeof data?.url!=="string")throw new Error("Paddle did not return a portal link.");
+   window.location.assign(data.url);
+  }catch(e){setError(messageOf(e))}
+  finally{setBillingBusy(false)}
+ }
+
  async function runGeminiTest(){
   if(!hotel||aiBusy||aiConnection.status==="checking")return;
   setAiConnection({status:"checking",message:"Checking Gemini with a real API request…"});
@@ -256,7 +352,55 @@ export default function HomePage(){
    <button type="button" className="text-link" onClick={()=>setTab("Knowledge base")}>Manage approved answers</button>
   </aside>
  </div>}
- {tab==="QR codes"&&<div className="qr-layout"><section className="panel qr-panel"><h2>Room QR code</h2><label>Room or location<input value={room} onChange={e=>setRoom(e.target.value)} placeholder="Room number or location"/></label>{qr?<img className="qr-image" src={qr} alt="GuestLoop guest portal QR code"/>:<p className="qr-empty-state">Enter an actual room number or location. Its QR code appears after the guest portal is published.</p>}<button className="action-button wide" disabled={!qr||!hotel.is_published} onClick={()=>{const a=document.createElement("a");a.href=qr;a.download="guestloop-"+slugify(room)+".png";a.click()}}>Download guest portal QR </button><p className="muted">This QR opens the GuestLoop guest portal with the room/location pre-filled.</p>{!hotel.is_published&&<p className="notice-box">Publish the guest portal before sharing this QR code.</p>}</section><section className="panel qr-panel"><h2>Hotel website QR code</h2><p className="muted">Generated automatically from the website link saved in the hotel profile.</p>{hotel.website?<><img className="qr-image" src={websiteQr} alt="Hotel website QR code"/><a className="text-link" href={normaliseWebsite(hotel.website)} target="_blank" rel="noreferrer">Open hotel website </a><button className="action-button wide" disabled={!websiteQr} onClick={()=>{const a=document.createElement("a");a.href=websiteQr;a.download=slugify(hotel.name)+"-website-qr.png";a.click()}}>Download hotel website QR </button></>:<div className="empty-list"><b>No hotel website link saved.</b><p>Add the real hotel website in Settings. Its QR code will appear here automatically after saving.</p><button className="text-link" onClick={()=>setTab("Settings")}>Add hotel website </button></div>}</section></div>}
+ {tab==="QR codes"&&<div className="qr-layout"><section className="panel qr-panel"><h2>Room QR code</h2><label>Room or location<input value={room} onChange={e=>setRoom(e.target.value)} placeholder="Room number or location"/></label>{qr?<><img className="qr-image" src={qr} alt="GuestLoop guest request portal QR code"/><div className="qr-actions"><a className="secondary-button" href={"/guest/"+hotel.slug+"?room="+encodeURIComponent(room.trim())} target="_blank" rel="noreferrer">Open request portal</a><button type="button" className="secondary-button" onClick={()=>{void navigator.clipboard.writeText(window.location.origin+"/guest/"+hotel.slug+"?room="+encodeURIComponent(room.trim())).then(()=>notify("Guest portal link copied.")).catch(()=>setError("Could not copy the link. Select and copy it manually."))}}>Copy portal link</button></div></>:<p className="qr-empty-state">Enter a real room number or location. Its request portal QR appears after the guest portal is published.</p>}<button className="action-button wide" disabled={!qr||!hotel.is_published} onClick={()=>{const a=document.createElement("a");a.href=qr;a.download="guestloop-"+slugify(room)+".png";a.click()}}>Download request portal QR </button><p className="muted">Scan this QR to open the live guest portal, view hotel details, chat with the concierge and submit a request for this room/location.</p>{!hotel.is_published&&<p className="notice-box">Publish the guest portal before sharing this QR code.</p>}</section><section className="panel qr-panel"><h2>Hotel website QR code</h2><p className="muted">Generated automatically from the website link saved in the hotel profile.</p>{hotel.website?<><img className="qr-image" src={websiteQr} alt="Hotel website QR code"/><a className="text-link" href={normaliseWebsite(hotel.website)} target="_blank" rel="noreferrer">Open hotel website </a><button className="action-button wide" disabled={!websiteQr} onClick={()=>{const a=document.createElement("a");a.href=websiteQr;a.download=slugify(hotel.name)+"-website-qr.png";a.click()}}>Download hotel website QR </button></>:<div className="empty-list"><b>No hotel website link saved.</b><p>Add the real hotel website in Settings. Its QR code will appear here automatically after saving.</p><button className="text-link" onClick={()=>setTab("Settings")}>Add hotel website </button></div>}</section></div>}
+ {tab==="Team"&&<div className="team-layout">
+  <section className="panel team-panel">
+   <div className="section-head"><div><small>PROPERTY ACCESS</small><h2>Hotel team</h2><p className="muted">Each teammate signs in with their own account. Access is restricted to this hotel.</p></div><span className="count-pill">{team.length}/{planSummary?.max_team_members||1} MEMBERS</span></div>
+   {team.length?team.map(member=><div className="team-member-row" key={member.user_id}>
+    <div className="team-avatar">{(member.email||"U").slice(0,1).toUpperCase()}</div>
+    <div className="team-member-details"><b>{member.email||"Team member"}</b><small>{member.role.toUpperCase()} · Joined {new Date(member.created_at).toLocaleDateString()}</small></div>
+    {member.role!=="owner"&&planSummary?.can_manage_billing&&<button type="button" className="text-link danger-link" onClick={()=>removeTeamMember(member)}>Remove</button>}
+   </div>):<p className="muted">No team members found, or your role does not allow team administration.</p>}
+  </section>
+  <form className="panel team-invite-panel" onSubmit={inviteTeamMember}>
+   <small>INVITE A TEAMMATE</small><h2>Give your team secure access.</h2>
+   <p className="muted">The teammate must create or use a GuestLoop account with the exact email address you invite.</p>
+   <label>Team member email<input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="name@hotel.com" required/></label>
+   <label>Access role<select value={inviteRole} onChange={e=>setInviteRole(e.target.value as "admin"|"staff")}><option value="staff">Staff · manage requests</option><option value="admin">Admin · manage hotel settings</option></select></label>
+   <button className="action-button wide" disabled={teamBusy||!planSummary?.can_manage_billing||team.length>=(planSummary?.max_team_members||1)}>{teamBusy?"Creating invite…":"Create invitation link"}</button>
+   {team.length>=(planSummary?.max_team_members||1)&&<p className="notice-box">Your plan has reached its team-seat limit. Upgrade to invite more teammates.</p>}
+   {inviteLink&&<div className="invite-link-box"><b>Invitation link created</b><input readOnly value={inviteLink}/><button type="button" className="secondary-button" onClick={()=>{void navigator.clipboard.writeText(inviteLink).then(()=>notify("Invitation link copied."))}}>Copy invite link</button><small>Send this link privately to the invited teammate. It expires after 7 days and only works for the invited email.</small></div>}
+   {!planSummary?.can_manage_billing&&<p className="muted">Only this hotel's owner or an admin can invite teammates.</p>}
+  </form>
+ </div>}
+ {tab==="Plans & billing"&&<div className="billing-layout">
+  <section className="panel billing-overview">
+   <div className="billing-overview-top"><div><small>SUBSCRIPTION</small><h2>{planSummary?.plan_name||"Loading plan…"}</h2><p className="muted">{planSummary?.status?("Status: "+planSummary.status.replace("_"," ")): "Loading subscription details…"}</p></div><span className="count-pill">{planSummary?.provider==="paddle"?"PADDLE BILLING":"GUESTLOOP PLAN"}</span></div>
+   <div className="usage-metric"><div><b>AI concierge usage</b><span>{planSummary?.messages_used??0} / {planSummary?.monthly_ai_messages??0} messages this month</span></div><strong>{planSummary?.messages_remaining??0} left</strong></div>
+   <div className="usage-track"><span style={{width:Math.min(100,((planSummary?.messages_used||0)/Math.max(1,planSummary?.monthly_ai_messages||1))*100)+"%"}}/></div>
+   <div className="billing-facts"><span>Team seats <b>{planSummary?.team_members??team.length} / {planSummary?.max_team_members??1}</b></span><span>Properties <b>{planSummary?.max_properties??1} included</b></span><span>Billing provider <b>{planSummary?.provider||"none"}</b></span></div>
+   <div className="billing-actions">
+    <button type="button" className="secondary-button" onClick={openBillingPortal} disabled={billingBusy||!planSummary?.can_manage_billing||!planSummary?.provider_customer_id}>{billingBusy?"Opening…":"Manage billing / invoices"}</button>
+    <button type="button" className="text-link" onClick={()=>{void getSupabase().rpc("guestloop_get_plan_summary",{p_hotel_id:hotel.id}).then(({data,error:e})=>{if(e)setError(messageOf(e));else setPlanSummary(data)})}}>Refresh usage</button>
+   </div>
+  </section>
+  <div className="plan-cards-grid">
+   {planOptions.map(plan=><article className={"panel plan-card "+(plan.plan_code===planSummary?.plan_code?"current":"")} key={plan.plan_code}>
+    <small>{plan.plan_code===planSummary?.plan_code?"CURRENT PLAN":"GUESTLOOP PLAN"}</small>
+    <h3>{plan.name}</h3>
+    <div className="plan-price">{plan.monthly_price_cents===0?"Free":"$"+(plan.monthly_price_cents/100).toFixed(0)}<span>{plan.monthly_price_cents===0?"":" / month"}</span></div>
+    <p>{plan.monthly_ai_messages.toLocaleString()} AI messages per month</p>
+    <p>Up to {plan.max_team_members} team members</p>
+    <p>Up to {plan.max_properties} properties</p>
+    <button type="button" className={plan.plan_code===planSummary?.plan_code?"secondary-button":"action-button"} disabled={billingBusy||plan.plan_code===planSummary?.plan_code||plan.plan_code==="free"||!planSummary?.can_manage_billing||!billingSetup?.prices?.[plan.plan_code]} onClick={()=>startPlanCheckout(plan.plan_code)}>{plan.plan_code===planSummary?.plan_code?"Your current plan":plan.plan_code==="free"?"Included":billingBusy?"Starting checkout…":!billingSetup?.prices?.[plan.plan_code]?"Paddle setup pending":"Upgrade to "+plan.name}</button>
+   </article>)}
+  </div>
+  <section className="panel billing-setup-note">
+   <b>{billingSetup?.checkoutReady?"Paddle checkout is configured":"Paddle setup is not finished yet"}</b>
+   <p>{billingSetup?.checkoutReady?"Paid plan checkout is available. Your subscription changes only after Paddle confirms payment by webhook.":"The plans and limits are live. Your billing contact still needs to add the Paddle API key, price IDs and webhook credentials in Vercel before customers can pay online."}</p>
+   <small>Never mark a subscription as paid from the browser. GuestLoop trusts verified Paddle webhook events only.</small>
+  </section>
+ </div>}
  {tab==="Settings"&&<div className="settings-layout"><form className="panel property-form" onSubmit={saveProfile}><h2>Hotel profile</h2><div className="form-grid"><label>Hotel name<input value={hotelName} onChange={e=>setHotelName(e.target.value)} required/></label><label>Phone<input value={phone} onChange={e=>setPhone(e.target.value)}/></label><label>Address<input value={address} onChange={e=>setAddress(e.target.value)}/></label><label>Contact email<input value={contactEmail} onChange={e=>setContactEmail(e.target.value)}/></label><label>City<input value={city} onChange={e=>setCity(e.target.value)}/></label><label>Country<input value={country} onChange={e=>setCountry(e.target.value)}/></label><label>Hotel website URL<input type="text" inputMode="url" autoComplete="url" value={website} onChange={e=>setWebsite(e.target.value)} placeholder="Paste the official hotel website link"/><small className="field-hint">Save the real hotel website here. GuestLoop will create its QR code automatically.</small></label><label className="full-span">Guest portal description<textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)}/></label><label>Wi-Fi network<input value={wifi} onChange={e=>setWifi(e.target.value)}/></label><label>Wi-Fi password<input type="text" autoComplete="off" value={wifiPass} onChange={e=>setWifiPass(e.target.value)}/></label><label className="guest-visibility-toggle"><input type="checkbox" checked={wifiPassPublic} onChange={e=>setWifiPassPublic(e.target.checked)}/> Show this Wi-Fi password on the guest portal</label><label>Check-in<input type="time" value={checkin} onChange={e=>setCheckin(e.target.value)}/></label><label>Check-out<input type="time" value={checkout} onChange={e=>setCheckout(e.target.value)}/></label></div><button className="action-button">Save hotel profile</button></form><section className="panel publish-panel"><small>PUBLIC GUEST EXPERIENCE</small><h2>{hotel.is_published?"Your portal is live.":"Publish your guest portal."}</h2><p className="muted">Publish to let guests open the QR code page and submit requests.</p>{!hotel.is_published&&<p className="notice-box">Before publishing, add a real hotel location and either a phone number or contact email. Guest access stays private until then.</p>}<button className="action-button wide" disabled={!hotel.is_published&&!Boolean((hotel.address||hotel.city||hotel.country)&&(hotel.phone||hotel.contact_email))} onClick={publish}>{hotel.is_published?"Unpublish portal":"Publish portal"}</button></section></div>}
  </>}</div><nav className="mobile-app-nav" aria-label="Main navigation"><button className={tab==="Overview"?"active":""} onClick={()=>{setTab("Overview");setMobileMenuOpen(false)}}><span>▦</span><small>Home</small></button><button className={tab==="Guest requests"?"active":""} onClick={()=>{setTab("Guest requests");setMobileMenuOpen(false)}}><span>▤</span><small>Requests</small></button><button className={tab==="Hotel services"?"active":""} onClick={()=>{setTab("Hotel services");setMobileMenuOpen(false)}}><span>◇</span><small>Services</small></button><button className={tab==="Concierge chat"?"active":""} onClick={()=>{setTab("Concierge chat");setMobileMenuOpen(false)}}><span>✧</span><small>Concierge</small></button><button onClick={()=>setMobileMenuOpen(true)}><span>☰</span><small>More</small></button></nav><footer className="app-footer"><span>GUESTLOOP · HOTEL OPERATIONS</span><button onClick={signOut}>Sign out </button></footer></section>{toast&&<div className="toast-pop">{toast}</div>}</main>;
 }
