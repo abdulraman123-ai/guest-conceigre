@@ -16,8 +16,8 @@ export default function GuestPortal(){
  event.preventDefault();
  if(!hotel||!chatInput.trim()||chatBusy)return;
  const question=chatInput.trim();
- const greeting=/^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.\\s]*$/i.test(question);
- const thanks=/^(thanks|thank you|thx|thank you so much)[!.\\s]*$/i.test(question);
+ const greeting=/^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.\s]*$/i.test(question);
+ const thanks=/^(thanks|thank you|thx|thank you so much)[!.\s]*$/i.test(question);
  if(greeting||thanks){
   const instantText=greeting?"Hello! Welcome to "+hotel.name+". What can I help you with?":"You're welcome! Is there anything else I can help you with?";
   CM(previous=>[...previous,{role:"guest",text:question},{role:"assistant",text:instantText}]);
