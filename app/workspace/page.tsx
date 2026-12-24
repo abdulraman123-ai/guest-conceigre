@@ -15,6 +15,7 @@ type PlanOption = { plan_code:string; name:string; monthly_price_cents:number; c
 const nav:Tab[]=["Overview","Guest requests","Hotel services","Concierge chat","Knowledge base","QR codes","Team","Plans & billing","Settings"];
 const slugify=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,42)||"hotel";
 const messageOf=(e:unknown)=>e instanceof Error?e.message:"Something went wrong. Please try again.";
+const formatPlanPrice=(minor:number,currency:string)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:currency||"NGN",maximumFractionDigits:0}).format((minor||0)/100);
 const normaliseWebsite=(value:string)=>{const trimmed=value.trim();if(!trimmed)return "";const candidate=/^https?:\/\//i.test(trimmed)?trimmed:"https://"+trimmed;try{const parsed=new URL(candidate);if(!["http:","https:"].includes(parsed.protocol)||!parsed.hostname||parsed.username||parsed.password)return "";return parsed.toString()}catch{return ""}};
 
 export default function HomePage(){
@@ -31,6 +32,9 @@ export default function HomePage(){
  const [aiQuestion,setAiQuestion]=useState(""),[aiMessages,setAiMessages]=useState<ConciergeMessage[]>([]),[aiBusy,setAiBusy]=useState(false);
  const [aiStatus,setAiStatus]=useState("");
  const [aiConnection,setAiConnection]=useState<{status:"idle"|"checking"|"connected"|"error";message:string;model?:string;latencyMs?:number}>({status:"idle",message:"Not tested"});
+ const [geminiKeyStatus,setGeminiKeyStatus]=useState<{configured:boolean;updated_at?:string}>({configured:false});
+ const [geminiKeyDraft,setGeminiKeyDraft]=useState("");
+ const [geminiKeyBusy,setGeminiKeyBusy]=useState(false);
  const [planSummary,setPlanSummary]=useState<any>(null),[planOptions,setPlanOptions]=useState<PlanOption[]>([]);
  const [billingSetup,setBillingSetup]=useState<any>(null),[billingBusy,setBillingBusy]=useState(false);
  const [team,setTeam]=useState<TeamMember[]>([]),[teamBusy,setTeamBusy]=useState(false),[inviteEmail,setInviteEmail]=useState(""),[inviteRole,setInviteRole]=useState<"admin"|"staff">("staff"),[inviteLink,setInviteLink]=useState("");
@@ -80,6 +84,24 @@ export default function HomePage(){
  useEffect(()=>{
   fetch("/api/billing/status",{cache:"no-store"}).then(r=>r.json()).then(data=>setBillingSetup(data)).catch(()=>setBillingSetup({configured:false}));
  },[]);
+ useEffect(()=>{
+  if(!hotel||!user){setGeminiKeyStatus({configured:false});setGeminiKeyDraft("");return}
+  let active=true;
+  (async()=>{
+   try{
+    const {data:{session},error:sessionError}=await getSupabase().auth.getSession();
+    if(sessionError)throw sessionError;
+    if(!session?.access_token)throw new Error("Sign in again to check the hotel Gemini connection.");
+    const response=await fetch("/api/hotel-ai-key?hotel_id="+encodeURIComponent(hotel.id),{
+     headers:{"Authorization":"Bearer "+session.access_token},cache:"no-store"
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data?.error||"Could not check Gemini connection.");
+    if(active)setGeminiKeyStatus({configured:Boolean(data.configured),updated_at:data.updated_at});
+   }catch(e){if(active)setError(messageOf(e))}
+  })();
+  return()=>{active=false};
+ },[hotelId,user]);
  useEffect(()=>{setAiMessages([]);setAiQuestion("")},[hotelId]);
  useEffect(()=>{const node=transcriptRef.current;if(node)node.scrollTo({top:node.scrollHeight,behavior:"smooth"})},[aiMessages,aiBusy]);
  useEffect(()=>{if(!hotel)return;setHotelName(hotel.name);setAddress(hotel.address||"");setCity(hotel.city||"");setCountry(hotel.country||"");setPhone(hotel.phone||"");setContactEmail(hotel.contact_email||"");setWebsite(hotel.website||"");setDescription(hotel.description||"");setCheckin(hotel.checkin_time||"15:00");setCheckout(hotel.checkout_time||"11:00");setWifi(hotel.wifi_name||"");setWifiPass(hotel.wifi_password||"");setWifiPassPublic(Boolean(hotel.wifi_password_public))},[hotelId]);
@@ -255,7 +277,7 @@ export default function HomePage(){
    });
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(data?.error||"Could not start checkout.");
-   if(typeof data?.checkout_url!=="string")throw new Error("Paddle did not return a checkout link.");
+   if(typeof data?.checkout_url!=="string")throw new Error("Paystack did not return a checkout link.");
    window.location.assign(data.checkout_url);
   }catch(e){setError(messageOf(e))}
   finally{setBillingBusy(false)}
@@ -276,10 +298,57 @@ export default function HomePage(){
    });
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(data?.error||"Could not open billing portal.");
-   if(typeof data?.url!=="string")throw new Error("Paddle did not return a portal link.");
+   if(typeof data?.url!=="string")throw new Error("Paystack did not return a subscription management link.");
    window.location.assign(data.url);
   }catch(e){setError(messageOf(e))}
   finally{setBillingBusy(false)}
+ }
+
+ async function saveGeminiKey(event:FormEvent){
+  event.preventDefault();
+  if(!hotel||!geminiKeyDraft.trim()||geminiKeyBusy)return;
+  setGeminiKeyBusy(true);
+  try{
+   const {data:{session},error:sessionError}=await getSupabase().auth.getSession();
+   if(sessionError)throw sessionError;
+   if(!session?.access_token)throw new Error("Sign in again to connect Gemini.");
+   const response=await fetch("/api/hotel-ai-key",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},
+    body:JSON.stringify({hotel_id:hotel.id,api_key:geminiKeyDraft.trim()}),
+    cache:"no-store"
+   });
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data?.error||"Could not save this hotel's Gemini key.");
+   setGeminiKeyStatus({configured:true,updated_at:new Date().toISOString()});
+   setGeminiKeyDraft("");
+   setAiConnection({status:"idle",message:"Gemini key saved securely. Run Test Gemini to verify it."});
+   notify("This hotel's Gemini key is connected.");
+  }catch(e){setError(messageOf(e))}
+  finally{setGeminiKeyBusy(false)}
+ }
+
+ async function removeGeminiKey(){
+  if(!hotel||geminiKeyBusy)return;
+  if(!window.confirm("Disconnect this hotel's Gemini API key? Its open-ended AI concierge will stop until another key is connected."))return;
+  setGeminiKeyBusy(true);
+  try{
+   const {data:{session},error:sessionError}=await getSupabase().auth.getSession();
+   if(sessionError)throw sessionError;
+   if(!session?.access_token)throw new Error("Sign in again to disconnect Gemini.");
+   const response=await fetch("/api/hotel-ai-key",{
+    method:"DELETE",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},
+    body:JSON.stringify({hotel_id:hotel.id}),
+    cache:"no-store"
+   });
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data?.error||"Could not disconnect Gemini.");
+   setGeminiKeyStatus({configured:false});
+   setAiConnection({status:"idle",message:"This hotel's Gemini key is disconnected."});
+   notify("Gemini disconnected for this hotel.");
+  }catch(e){setError(messageOf(e))}
+  finally{setGeminiKeyBusy(false)}
  }
 
  async function runGeminiTest(){
@@ -349,6 +418,19 @@ export default function HomePage(){
    {approvedFaqs.length?<p>Your concierge can refer to the {approvedFaqs.length} approved {approvedFaqs.length===1?"answer":"answers"} published by your team.</p>:<p>No FAQ answers have been published yet. The concierge can still answer from saved hotel profile details such as Wi-Fi, check-in/out and contact information. Publish FAQs to add more verified hotel answers.</p>}
    <div className="concierge-portal-state"><span className={hotel.is_published?"is-live":"is-draft"}></span><div><b>{hotel.is_published?"Guest portal is live":"Guest portal is in draft"}</b><small>{hotel.is_published?"Guests can open the published portal.":"Only signed-in workspace owners can preview it."}</small></div></div>
    <div className={"concierge-ai-check "+aiConnection.status} role="status" aria-live="polite"><b>{aiConnection.status==="connected"?"Gemini connection verified":aiConnection.status==="error"?"Gemini connection needs attention":aiConnection.status==="checking"?"Testing Gemini":"Gemini connection not tested"}</b><small>{aiConnection.message}{aiConnection.model?" Model: "+aiConnection.model:""}{typeof aiConnection.latencyMs==="number"?" · "+(aiConnection.latencyMs/1000).toFixed(1)+"s":""}</small></div>
+   <section className="gemini-key-card">
+    <div className="gemini-key-card-head"><div><small>THIS HOTEL'S AI ACCOUNT</small><h3>Connect Google Gemini</h3></div><span className={geminiKeyStatus.configured?"key-connected":"key-not-connected"}>{geminiKeyStatus.configured?"CONNECTED":"NOT CONNECTED"}</span></div>
+    <p>Each hotel uses its own Google AI Studio API key and its own Google usage limits. GuestLoop encrypts the key on the server and never displays it again.</p>
+    <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Create or manage this hotel's Gemini API key</a>
+    <form onSubmit={saveGeminiKey}>
+     <label htmlFor="hotel-gemini-api-key">{geminiKeyStatus.configured?"Replace Gemini API key":"Paste Gemini API key"}</label>
+     <input id="hotel-gemini-api-key" type="password" autoComplete="off" spellCheck={false} value={geminiKeyDraft} onChange={event=>setGeminiKeyDraft(event.target.value)} placeholder="Paste the hotel's Google Gemini API key" minLength={20} maxLength={256} required/>
+     <div className="gemini-key-actions"><button className="action-button" disabled={geminiKeyBusy||!planSummary?.can_manage_billing||geminiKeyDraft.trim().length<20}>{geminiKeyBusy?"Saving securely…":geminiKeyStatus.configured?"Replace key":"Connect hotel Gemini"}</button>{geminiKeyStatus.configured&&<button type="button" className="secondary-button" disabled={geminiKeyBusy} onClick={removeGeminiKey}>Disconnect</button>}</div>
+    </form>
+    {!planSummary?.can_manage_billing&&<small>Only this hotel's owner or admin can change its Gemini connection.</small>}
+    {geminiKeyStatus.configured&&geminiKeyStatus.updated_at&&<small>Key last connected: {new Date(geminiKeyStatus.updated_at).toLocaleString()}</small>}
+    <small>Never paste a Google account password here. Use an API key created for this hotel. The key is sent to GuestLoop over HTTPS and encrypted before storage.</small>
+   </section>
    <button type="button" className="text-link" onClick={()=>setTab("Knowledge base")}>Manage approved answers</button>
   </aside>
  </div>}
@@ -375,12 +457,12 @@ export default function HomePage(){
  </div>}
  {tab==="Plans & billing"&&<div className="billing-layout">
   <section className="panel billing-overview">
-   <div className="billing-overview-top"><div><small>SUBSCRIPTION</small><h2>{planSummary?.plan_name||"Loading plan…"}</h2><p className="muted">{planSummary?.status?("Status: "+planSummary.status.replace("_"," ")): "Loading subscription details…"}</p></div><span className="count-pill">{planSummary?.provider==="paddle"?"PADDLE BILLING":"GUESTLOOP PLAN"}</span></div>
+   <div className="billing-overview-top"><div><small>SUBSCRIPTION</small><h2>{planSummary?.plan_name||"Loading plan…"}</h2><p className="muted">{planSummary?.status?("Status: "+planSummary.status.replace("_"," ")): "Loading subscription details…"}</p></div><span className="count-pill">{planSummary?.provider==="paystack"?"PAYSTACK BILLING":"GUESTLOOP PLAN"}</span></div>
    <div className="usage-metric"><div><b>AI concierge usage</b><span>{planSummary?.messages_used??0} / {planSummary?.monthly_ai_messages??0} messages this month</span></div><strong>{planSummary?.messages_remaining??0} left</strong></div>
    <div className="usage-track"><span style={{width:Math.min(100,((planSummary?.messages_used||0)/Math.max(1,planSummary?.monthly_ai_messages||1))*100)+"%"}}/></div>
    <div className="billing-facts"><span>Team seats <b>{planSummary?.team_members??team.length} / {planSummary?.max_team_members??1}</b></span><span>Properties <b>{planSummary?.max_properties??1} included</b></span><span>Billing provider <b>{planSummary?.provider||"none"}</b></span></div>
    <div className="billing-actions">
-    <button type="button" className="secondary-button" onClick={openBillingPortal} disabled={billingBusy||!planSummary?.can_manage_billing||!planSummary?.provider_customer_id}>{billingBusy?"Opening…":"Manage billing / invoices"}</button>
+    <button type="button" className="secondary-button" onClick={openBillingPortal} disabled={billingBusy||!planSummary?.can_manage_billing||planSummary?.provider!=="paystack"||!planSummary?.provider_subscription_id}>{billingBusy?"Opening…":"Manage billing / invoices"}</button>
     <button type="button" className="text-link" onClick={()=>{void getSupabase().rpc("guestloop_get_plan_summary",{p_hotel_id:hotel.id}).then(({data,error:e})=>{if(e)setError(messageOf(e));else setPlanSummary(data)})}}>Refresh usage</button>
    </div>
   </section>
@@ -388,17 +470,17 @@ export default function HomePage(){
    {planOptions.map(plan=><article className={"panel plan-card "+(plan.plan_code===planSummary?.plan_code?"current":"")} key={plan.plan_code}>
     <small>{plan.plan_code===planSummary?.plan_code?"CURRENT PLAN":"GUESTLOOP PLAN"}</small>
     <h3>{plan.name}</h3>
-    <div className="plan-price">{plan.monthly_price_cents===0?"Free":"$"+(plan.monthly_price_cents/100).toFixed(0)}<span>{plan.monthly_price_cents===0?"":" / month"}</span></div>
+    <div className="plan-price">{plan.monthly_price_cents===0?"Free":formatPlanPrice(plan.monthly_price_cents,plan.currency)}<span>{plan.monthly_price_cents===0?"":" / month"}</span></div>
     <p>{plan.monthly_ai_messages.toLocaleString()} AI messages per month</p>
     <p>Up to {plan.max_team_members} team members</p>
     <p>Up to {plan.max_properties} properties</p>
-    <button type="button" className={plan.plan_code===planSummary?.plan_code?"secondary-button":"action-button"} disabled={billingBusy||plan.plan_code===planSummary?.plan_code||plan.plan_code==="free"||!planSummary?.can_manage_billing||!billingSetup?.prices?.[plan.plan_code]} onClick={()=>startPlanCheckout(plan.plan_code)}>{plan.plan_code===planSummary?.plan_code?"Your current plan":plan.plan_code==="free"?"Included":billingBusy?"Starting checkout…":!billingSetup?.prices?.[plan.plan_code]?"Paddle setup pending":"Upgrade to "+plan.name}</button>
+    <button type="button" className={plan.plan_code===planSummary?.plan_code?"secondary-button":"action-button"} disabled={billingBusy||plan.plan_code===planSummary?.plan_code||plan.plan_code==="free"||!planSummary?.can_manage_billing||!billingSetup?.prices?.[plan.plan_code]} onClick={()=>startPlanCheckout(plan.plan_code)}>{plan.plan_code===planSummary?.plan_code?"Your current plan":plan.plan_code==="free"?"Included":billingBusy?"Starting checkout…":!billingSetup?.prices?.[plan.plan_code]?"Paystack setup pending":"Upgrade to "+plan.name}</button>
    </article>)}
   </div>
   <section className="panel billing-setup-note">
-   <b>{billingSetup?.checkoutReady?"Paddle checkout is configured":"Paddle setup is not finished yet"}</b>
-   <p>{billingSetup?.checkoutReady?"Paid plan checkout is available. Your subscription changes only after Paddle confirms payment by webhook.":"The plans and limits are live. Your billing contact still needs to add the Paddle API key, price IDs and webhook credentials in Vercel before customers can pay online."}</p>
-   <small>Never mark a subscription as paid from the browser. GuestLoop trusts verified Paddle webhook events only.</small>
+   <b>{billingSetup?.fullBillingReady?"Paystack subscriptions are configured":"Paystack setup is not finished yet"}</b>
+   <p>{billingSetup?.fullBillingReady?"Customers can pay in NGN. Subscription access changes only after a verified Paystack webhook.":"The plans and limits are live. The billing administrator must add the Paystack secret key, three recurring plan codes and webhook signing secret in Vercel before customers can pay online."}</p>
+   <small>Paystack status is verified server-side. GuestLoop never activates a paid plan from a browser redirect alone.</small>
   </section>
  </div>}
  {tab==="Settings"&&<div className="settings-layout"><form className="panel property-form" onSubmit={saveProfile}><h2>Hotel profile</h2><div className="form-grid"><label>Hotel name<input value={hotelName} onChange={e=>setHotelName(e.target.value)} required/></label><label>Phone<input value={phone} onChange={e=>setPhone(e.target.value)}/></label><label>Address<input value={address} onChange={e=>setAddress(e.target.value)}/></label><label>Contact email<input value={contactEmail} onChange={e=>setContactEmail(e.target.value)}/></label><label>City<input value={city} onChange={e=>setCity(e.target.value)}/></label><label>Country<input value={country} onChange={e=>setCountry(e.target.value)}/></label><label>Hotel website URL<input type="text" inputMode="url" autoComplete="url" value={website} onChange={e=>setWebsite(e.target.value)} placeholder="Paste the official hotel website link"/><small className="field-hint">Save the real hotel website here. GuestLoop will create its QR code automatically.</small></label><label className="full-span">Guest portal description<textarea rows={3} value={description} onChange={e=>setDescription(e.target.value)}/></label><label>Wi-Fi network<input value={wifi} onChange={e=>setWifi(e.target.value)}/></label><label>Wi-Fi password<input type="text" autoComplete="off" value={wifiPass} onChange={e=>setWifiPass(e.target.value)}/></label><label className="guest-visibility-toggle"><input type="checkbox" checked={wifiPassPublic} onChange={e=>setWifiPassPublic(e.target.checked)}/> Show this Wi-Fi password on the guest portal</label><label>Check-in<input type="time" value={checkin} onChange={e=>setCheckin(e.target.value)}/></label><label>Check-out<input type="time" value={checkout} onChange={e=>setCheckout(e.target.value)}/></label></div><button className="action-button">Save hotel profile</button></form><section className="panel publish-panel"><small>PUBLIC GUEST EXPERIENCE</small><h2>{hotel.is_published?"Your portal is live.":"Publish your guest portal."}</h2><p className="muted">Publish to let guests open the QR code page and submit requests.</p>{!hotel.is_published&&<p className="notice-box">Before publishing, add a real hotel location and either a phone number or contact email. Guest access stays private until then.</p>}<button className="action-button wide" disabled={!hotel.is_published&&!Boolean((hotel.address||hotel.city||hotel.country)&&(hotel.phone||hotel.contact_email))} onClick={publish}>{hotel.is_published?"Unpublish portal":"Publish portal"}</button></section></div>}
