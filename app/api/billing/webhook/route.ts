@@ -72,7 +72,9 @@ export async function POST(request: NextRequest) {
     const { data: result, error } = await db.rpc("guestloop_process_paystack_event", {
       p_event_id: eventId,
       p_event_type: eventType,
-      p_reference: typeof data.reference === "string" ? data.reference : "",
+      p_reference: typeof data.transaction?.reference === "string"
+        ? data.transaction.reference
+        : typeof data.reference === "string" ? data.reference : "",
       p_customer_code: typeof customer.customer_code === "string" ? customer.customer_code : "",
       p_subscription_code: typeof subscription.subscription_code === "string"
         ? subscription.subscription_code
@@ -83,8 +85,8 @@ export async function POST(request: NextRequest) {
       p_next_payment_date: typeof subscription.next_payment_date === "string"
         ? subscription.next_payment_date
         : typeof data.next_payment_date === "string" ? data.next_payment_date : null,
-      p_amount: Number.isFinite(Number(data.amount)) ? Number(data.amount) : null,
-      p_currency: typeof data.currency === "string" ? data.currency : "",
+      p_amount: Number.isFinite(Number(data.amount ?? data.transaction?.amount)) ? Number(data.amount ?? data.transaction.amount) : null,
+      p_currency: typeof data.currency === "string" ? data.currency : typeof data.transaction?.currency === "string" ? data.transaction.currency : "",
       p_internal_secret: internalSecret,
     });
     if (error) {
