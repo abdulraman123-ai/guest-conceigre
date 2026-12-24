@@ -9,7 +9,7 @@ export async function GET() {
     scale: Boolean(process.env.PAYSTACK_PLAN_SCALE),
   };
   const api = Boolean(process.env.PAYSTACK_SECRET_KEY);
-  const webhook = Boolean(process.env.PAYSTACK_WEBHOOK_SECRET || process.env.PAYSTACK_SECRET_KEY);
+  const webhook = Boolean(process.env.PAYSTACK_WEBHOOK_SECRET);
   return NextResponse.json({
     provider: "paystack",
     currency: "NGN",
