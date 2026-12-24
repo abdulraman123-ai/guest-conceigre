@@ -37,7 +37,15 @@ export default function HomePage(){
  function notify(s:string){setToast(s);window.setTimeout(()=>setToast(""),2600)}
  async function refreshHotels(current:any){
   if(!current)return;setLoading(true);
-  try{const db=getSupabase();const {data:m,error:e}=await db.from("guestloop_memberships").select("hotel_id").eq("user_id",current.id);if(e)throw e;const ids=(m||[]).map((x:any)=>x.hotel_id);if(!ids.length){setHotels([]);setHotelId("");return}const {data:h,error:he}=await db.from("guestloop_hotels").select("*").in("id",ids);if(he)throw he;setHotels((h||[]) as Hotel[]);setHotelId((h||[])[0]?.id||"")}catch(e){setError(messageOf(e))}finally{setLoading(false)}
+  try{
+   const db=getSupabase();
+   // One joined request replaces the old membership query followed by a hotel query.
+   const {data:rows,error:e}=await db.from("guestloop_memberships").select("hotel_id,guestloop_hotels(*)").eq("user_id",current.id);
+   if(e)throw e;
+   const h=(rows||[]).map((row:any)=>row.guestloop_hotels).filter(Boolean) as Hotel[];
+   setHotels(h);
+   setHotelId(h[0]?.id||"");
+  }catch(e){setError(messageOf(e))}finally{setLoading(false)}
  }
  useEffect(()=>{if(!configured){setChecking(false);return}const db=getSupabase();db.auth.getSession().then(({data,error:e})=>{if(e)setError(e.message);setUser(data.session?.user||null);setChecking(false)});const {data:{subscription}}=db.auth.onAuthStateChange((_event,session)=>setUser(session?.user||null));return()=>subscription.unsubscribe()},[configured]);
  useEffect(()=>{if(user)void refreshHotels(user);else{setHotels([]);setHotelId("")}},[user]);
@@ -90,10 +98,19 @@ export default function HomePage(){
   const currentQuestion=aiQuestion.trim();
   if(!hotel||!currentQuestion||aiBusy)return;
   const userId="user-"+Date.now();
+  const localAssistantId="assistant-"+(Date.now()+1);
+  const greeting=/^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.\\s]*$/i.test(currentQuestion);
+  const thanks=/^(thanks|thank you|thx|thank you so much)[!.\\s]*$/i.test(currentQuestion);
+  if(greeting||thanks){
+   const instantText=greeting?"Hello! Welcome to "+hotel.name+". What can I help you with?":"You're welcome! Is there anything else I can help you with?";
+   setAiQuestion("");
+   setAiMessages(previous=>[...previous,{id:userId,role:"user",text:currentQuestion},{id:localAssistantId,role:"assistant",text:instantText}]);
+   return;
+  }
   const assistantId="assistant-"+(Date.now()+1);
   setAiQuestion("");
   setAiBusy(true);
-  setAiStatus("Preparing your message…");
+  setAiStatus("Thinking…");
   setAiMessages(previous=>[...previous,{id:userId,role:"user",text:currentQuestion}]);
   let assistantText="";
   try{

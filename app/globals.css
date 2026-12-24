@@ -863,3 +863,20 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,t
 .concierge-typing{flex-wrap:wrap}
 .concierge-typing p{flex-basis:100%;margin:3px 0 0!important;color:#78866d!important;font-size:8px!important;white-space:normal!important}
 @media(max-width:700px){.concierge-chat-actions{flex-wrap:wrap;justify-content:flex-end}.concierge-chat-actions button{font-size:8px}}
+
+
+/* Responsiveness: avoid expensive blur and hover transforms on tap/navigation. */
+.nav-item{transition:background .1s ease,color .1s ease}
+.nav-item:hover,.nav-item.active{transform:none}
+.action-button{transition:background .1s ease,border-color .1s ease,box-shadow .1s ease}
+.action-button:hover{transform:none}
+.secondary-button,.text-link{transition:background .1s ease,color .1s ease}
+.topbar{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+@media(max-width:760px){
+ .sidebar,.topbar{backdrop-filter:none;-webkit-backdrop-filter:none}
+ .ambient-orbit,.guest-orbit{animation:none}
+}
+@media(prefers-reduced-motion:reduce){
+ .nav-item,.action-button,.secondary-button,.text-link{transition:none!important}
+ .ambient-orbit,.guest-orbit{animation:none!important}
+}
