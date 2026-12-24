@@ -79,11 +79,11 @@ export async function POST(request: NextRequest) {
       plan: providerPlanCode,
       reference,
       callback_url: callbackUrl,
-      metadata: {
+      metadata: JSON.stringify({
         guestloop_hotel_id: hotelId,
         guestloop_plan_code: planCode,
         guestloop_reference: reference,
-      },
+      }),
     };
 
     const response = await fetch("https://api.paystack.co/transaction/initialize", {
