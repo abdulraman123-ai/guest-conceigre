@@ -445,11 +445,10 @@ export async function POST(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  const ownerEmail = process.env.GEMINI_OWNER_EMAIL?.trim();
 
-  if (!supabaseUrl || !supabaseKey || !geminiKey || !ownerEmail) {
+  if (!supabaseUrl || !supabaseKey || !geminiKey) {
     return NextResponse.json(
-      { error: "The concierge is not fully configured. Check the server-side Gemini and hotel-owner settings in Vercel." },
+      { error: "The concierge is not fully configured. Check the server-side Gemini and hotel database settings in Vercel." },
       { status: 503 }
     );
   }
@@ -484,12 +483,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "This hotel's guest portal is not available." }, { status: 404 });
     }
 
-    // Draft previews and diagnostic tests are owner-only. Public guests can only use published portals.
+    // Every hotel account is its own tenant. Draft previews and private profile fields require
+    // an owner/admin membership; a published portal is available to its guests.
     let ownerAuthorized = false;
-    if (!hotel.is_published || diagnostic) {
-      if (!currentUser || !currentUser.email || currentUser.email.toLowerCase() !== ownerEmail.toLowerCase()) {
-        return NextResponse.json({ error: "Only the signed-in hotel owner can access this preview or test." }, { status: 403 });
-      }
+    if (currentUser) {
       const { data: membership, error: membershipError } = await db
         .from("guestloop_memberships")
         .select("role")
@@ -499,39 +496,14 @@ export async function POST(request: NextRequest) {
       if (membershipError) {
         return NextResponse.json({ error: "Your hotel workspace access could not be verified." }, { status: 503 });
       }
-      if (!membership || (membership.role !== "owner" && membership.role !== "admin")) {
-        return NextResponse.json({ error: "Your account does not have permission to preview or test this hotel." }, { status: 403 });
-      }
-      ownerAuthorized = true;
-    } else {
-      const { data: isPersonalHotel, error: ownerCheckError } = await db.rpc(
-        "guestloop_is_personal_hotel",
-        { p_slug: slug, p_owner_email: ownerEmail }
-      );
-      if (ownerCheckError) {
-        return NextResponse.json({ error: "The concierge account could not be verified. Please try again later." }, { status: 503 });
-      }
-      if (!isPersonalHotel) {
-        return NextResponse.json(
-          { error: "AI is not enabled for this hotel account." },
-          { status: 403 }
-        );
-      }
+      ownerAuthorized = Boolean(membership && (membership.role === "owner" || membership.role === "admin"));
+    }
 
-      // An authenticated platform owner may use the private Wi-Fi password in their own workspace.
-      // Public guests only ever receive the explicitly public Wi-Fi password field.
-      if (currentUser?.email?.toLowerCase() === ownerEmail.toLowerCase()) {
-        const { data: membership, error: membershipError } = await db
-          .from("guestloop_memberships")
-          .select("role")
-          .eq("hotel_id", hotel.id)
-          .eq("user_id", currentUser.id)
-          .maybeSingle();
-        if (membershipError) {
-          return NextResponse.json({ error: "Your hotel workspace access could not be verified." }, { status: 503 });
-        }
-        ownerAuthorized = Boolean(membership && (membership.role === "owner" || membership.role === "admin"));
-      }
+    if (!hotel.is_published && !ownerAuthorized) {
+      return NextResponse.json({ error: "Only this hotel's owner or admin can preview its unpublished portal." }, { status: 403 });
+    }
+    if (diagnostic && !ownerAuthorized) {
+      return NextResponse.json({ error: "Only this hotel's owner or admin can test its Gemini connection." }, { status: 403 });
     }
 
     if (!diagnostic) {
