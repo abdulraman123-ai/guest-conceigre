@@ -14,7 +14,7 @@ const PLAN_ENV: Record<string,string> = {
 export async function POST(request: NextRequest) {
   try {
     const authorization = request.headers.get("authorization") || "";
-    const token = authorization.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim() || "";
+    const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || "";
     if (!token) return NextResponse.json({ error: "Sign in to manage this hotel's subscription." }, { status: 401 });
 
     const body = await request.json().catch(() => ({}));
