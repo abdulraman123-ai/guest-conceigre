@@ -720,6 +720,30 @@ export async function POST(request: NextRequest) {
       },
     };
 
+    if (!diagnostic) {
+      const { data: usage, error: usageError } = await db.rpc("guestloop_consume_ai_message", { p_hotel_id: hotel.id });
+      if (usageError) {
+        console.error("[GuestLoop usage gate failed]", { code: usageError.code || "unknown" });
+        return NextResponse.json({ error: "GuestLoop could not verify this hotel's AI allowance. Please try again." }, {
+          status: 503,
+          headers: { "Cache-Control": "no-store" },
+        });
+      }
+      if (!usage?.allowed) {
+        const reason = usage?.reason;
+        const error = reason === "monthly_limit_reached"
+          ? "This hotel's monthly AI message allowance has been used. The hotel owner can upgrade its plan to continue using AI concierge."
+          : reason === "subscription_inactive"
+            ? "AI concierge is paused because this hotel's subscription is not active. Please contact the hotel team."
+            : "AI concierge is not available for this hotel right now.";
+        return NextResponse.json({
+          error,
+          code: reason === "monthly_limit_reached" ? "AI_LIMIT_REACHED" : "AI_SUBSCRIPTION_INACTIVE",
+          usage: usage || null,
+        }, { status: 402, headers: { "Cache-Control": "no-store" } });
+      }
+    }
+
     if (wantsStream) return streamGeminiResponse(models, geminiKey, payload);
 
     try {
