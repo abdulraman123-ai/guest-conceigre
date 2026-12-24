@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { decryptHotelGeminiKey, getGuestLoopInternalSecret } from "@/lib/hotel-ai-crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -72,9 +73,9 @@ function sleep(ms: number) {
 
 function getModels() {
   // Prefer Google's low-latency Flash-Lite family for interactive guest messages.
-  const primary = (process.env.GEMINI_MODEL || "gemini-3.1-flash-lite").trim();
-  const fallback = (process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite").trim();
-  const reserve = (process.env.GEMINI_LAST_RESORT_MODEL || "gemini-3.8-flash").trim();
+  const primary = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+  const fallback = (process.env.GEMINI_FALLBACK_MODEL || "gemini-3.8-flash").trim();
+  const reserve = (process.env.GEMINI_LAST_RESORT_MODEL || "gemini-3.1-flash-lite").trim();
   const valid = (model: string) => /^[a-zA-Z0-9._-]{3,100}$/.test(model);
   if (![primary, fallback, reserve].every(valid)) throw new Error("Gemini model configuration is invalid.");
   return [...new Set([primary, fallback, reserve])];
@@ -387,10 +388,10 @@ function verifiedInfoFallback(hotelName: string) {
 
 function instantGreeting(hotelName: string, message: string) {
   const value = message.trim().toLocaleLowerCase();
-  if (/^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.\\s]*$/.test(value)) {
+  if (/^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.\s]*$/.test(value)) {
     return "Hello! Welcome to " + hotelName + ". What can I help you with?";
   }
-  if (/^(thanks|thank you|thx|thank you so much)[!.\\s]*$/.test(value)) {
+  if (/^(thanks|thank you|thx|thank you so much)[!.\s]*$/.test(value)) {
     return "You're welcome! Is there anything else I can help you with?";
   }
   return null;
@@ -444,11 +445,12 @@ export async function POST(request: NextRequest) {
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const encryptionConfigured = /^[0-9a-fA-F]{64}$/.test(process.env.HOTEL_AI_ENCRYPTION_KEY || "");
+  const internalSecretConfigured = (process.env.GUESTLOOP_INTERNAL_SECRET || "").trim().length >= 40;
 
-  if (!supabaseUrl || !supabaseKey || !geminiKey) {
+  if (!supabaseUrl || !supabaseKey || !encryptionConfigured || !internalSecretConfigured) {
     return NextResponse.json(
-      { error: "The concierge is not fully configured. Check the server-side Gemini and hotel database settings in Vercel." },
+      { error: "GuestLoop's secure hotel Gemini connections are not fully configured. Please contact the hotel administrator." },
       { status: 503 }
     );
   }
@@ -628,6 +630,34 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Each hotel uses its own encrypted Google Gemini API key.
+    const { data: credential, error: credentialError } = await db.rpc("guestloop_get_hotel_ai_key", {
+      p_hotel_id: hotel.id,
+      p_internal_secret: getGuestLoopInternalSecret(),
+    });
+    if (credentialError) {
+      console.error("[GuestLoop hotel AI key lookup failed]", { code: credentialError.code || "unknown" });
+      return NextResponse.json({ error: "This hotel's Gemini connection could not be checked. Please contact the hotel administrator." }, {
+        status: 503,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+    if (!credential?.configured || !credential.encrypted_key || !credential.iv || !credential.auth_tag) {
+      return NextResponse.json({
+        error: "This hotel has not connected its own Google Gemini API key yet. Please contact the hotel team.",
+        code: "HOTEL_GEMINI_NOT_CONNECTED",
+      }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
+    let hotelGeminiKey = "";
+    try {
+      hotelGeminiKey = decryptHotelGeminiKey({ encrypted_key: credential.encrypted_key, iv: credential.iv, auth_tag: credential.auth_tag });
+    } catch (error) {
+      console.error("[GuestLoop hotel AI key decryption failed]", { name: error instanceof Error ? error.name : "UnknownError" });
+      return NextResponse.json({ error: "This hotel's Gemini key could not be opened securely. Reconnect the hotel's Gemini key in Settings." }, {
+        status: 503, headers: { "Cache-Control": "no-store" },
+      });
+    }
+
     const models = getModels();
     const systemInstruction =
       "You are GuestLoop, the hotel's concise digital front desk. Reply in the guest's language. " +
@@ -644,7 +674,7 @@ export async function POST(request: NextRequest) {
           contents: [{ role: "user", parts: [{ text: "Reply with the required confirmation." }] }],
           generationConfig: { temperature: 0, maxOutputTokens: 12, thinkingConfig: { thinkingLevel: "LOW" } },
         };
-        const result = await generateJsonWithFallback(models, geminiKey, testPayload);
+        const result = await generateJsonWithFallback(models, hotelGeminiKey, testPayload);
         return NextResponse.json({
           ok: true,
           model: result.model,
@@ -693,7 +723,10 @@ export async function POST(request: NextRequest) {
     };
 
     if (!diagnostic) {
-      const { data: usage, error: usageError } = await db.rpc("guestloop_consume_ai_message", { p_hotel_id: hotel.id });
+      const { data: usage, error: usageError } = await db.rpc("guestloop_consume_ai_message", {
+        p_hotel_id: hotel.id,
+        p_internal_secret: getGuestLoopInternalSecret(),
+      });
       if (usageError) {
         console.error("[GuestLoop usage gate failed]", { code: usageError.code || "unknown" });
         return NextResponse.json({ error: "GuestLoop could not verify this hotel's AI allowance. Please try again." }, {
@@ -716,10 +749,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (wantsStream) return streamGeminiResponse(models, geminiKey, payload);
+    if (wantsStream) return streamGeminiResponse(models, hotelGeminiKey, payload);
 
     try {
-      const result = await generateJsonWithFallback(models, geminiKey, payload);
+      const result = await generateJsonWithFallback(models, hotelGeminiKey, payload);
       return NextResponse.json(
         { reply: result.reply, model: result.model },
         { headers: { "Cache-Control": "no-store" } }

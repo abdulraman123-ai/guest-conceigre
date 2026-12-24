@@ -940,3 +940,120 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,t
 @media(max-width:1050px){.plan-cards-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:850px){.team-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:620px){.plan-cards-grid{grid-template-columns:minmax(0,1fr)}.team-panel,.team-invite-panel,.billing-overview,.billing-setup-note{padding:16px}.billing-facts{gap:12px}.billing-overview-top{flex-direction:column}.team-member-row{gap:8px}.qr-actions>*{flex:1}}
+
+
+/* Public GuestLoop landing page */
+.marketing-shell{min-height:100vh;background:#f6f3ea;color:#24332a;font-family:var(--font-main);overflow:hidden}
+.marketing-nav-wrap{padding:17px clamp(20px,6vw,88px);border-bottom:1px solid rgba(42,61,48,.10);background:rgba(250,248,242,.92)}
+.marketing-nav{max-width:1280px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:22px}
+.marketing-brand{display:inline-flex;align-items:center;gap:10px;color:#27362c;text-decoration:none;font:700 20px var(--font-display);letter-spacing:-.05em}
+.marketing-brand span{width:34px;height:34px;display:grid;place-items:center;border-radius:11px;background:#dce8c5;color:#31503b;font-size:19px}
+.marketing-nav-links{display:flex;align-items:center;gap:30px}
+.marketing-nav-links a,.marketing-footer>a:last-child{color:#647164;text-decoration:none;font-size:12px;font-weight:600}
+.marketing-nav-cta{padding:11px 17px;border-radius:999px;background:#385642;color:#fff;text-decoration:none;font-size:11px;font-weight:700}
+.marketing-hero{max-width:1280px;margin:auto;padding:clamp(65px,8vw,120px) clamp(20px,6vw,88px) 90px;display:grid;grid-template-columns:minmax(0,1.02fr) minmax(400px,.98fr);gap:30px;align-items:center}
+.marketing-eyebrow{display:flex;align-items:center;gap:10px;color:#80916f;font:700 9px var(--font-display);letter-spacing:.17em}
+.marketing-eyebrow span{width:7px;height:7px;border-radius:50%;background:#91aa70;box-shadow:0 0 0 5px rgba(145,170,112,.12)}
+.marketing-hero h1{max-width:640px;margin:23px 0 18px;color:#28362c;font:600 clamp(44px,6vw,78px)/.99 var(--font-display);letter-spacing:-.07em}
+.marketing-hero h1 em,.marketing-section-heading h2 em,.marketing-how h2 em{color:#78966c;font-style:normal}
+.marketing-hero-copy>p{max-width:540px;color:#758073;font-size:15px;line-height:1.85}
+.marketing-hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:28px}
+.marketing-primary,.marketing-secondary{display:inline-flex;align-items:center;justify-content:center;padding:14px 19px;border-radius:999px;text-decoration:none;font-size:11px;font-weight:700;transition:transform .18s ease,box-shadow .18s ease}
+.marketing-primary{background:#385642;color:white;box-shadow:0 13px 24px rgba(56,86,66,.15)}
+.marketing-secondary{border:1px solid rgba(60,83,66,.18);color:#4e6a52;background:rgba(255,255,255,.45)}
+.marketing-primary:hover,.marketing-secondary:hover{transform:translateY(-2px)}
+.marketing-trust-line{display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:28px;color:#8a9582;font-size:9px}
+.marketing-trust-line span:before{content:"✓";margin-right:6px;color:#819c6e;font-weight:700}
+.marketing-product-stage{position:relative;min-height:520px;display:flex;align-items:center;justify-content:center}
+.marketing-stage-glow{position:absolute;width:470px;height:470px;border-radius:50%;background:radial-gradient(circle,rgba(198,216,173,.68),rgba(232,235,216,.25) 53%,transparent 72%);filter:blur(6px)}
+.marketing-phone{z-index:1;position:relative;width:260px;min-height:430px;padding:18px;border:7px solid #33493a;border-radius:32px;background:#fffefa;box-shadow:0 35px 70px rgba(39,63,44,.18),inset 0 0 0 1px rgba(255,255,255,.8);transform:rotate(-5deg)}
+.marketing-phone-top{display:flex;align-items:center;justify-content:space-between;color:#66765d;font:700 8px var(--font-display);letter-spacing:.18em}
+.marketing-phone-top i{width:8px;height:8px;border-radius:50%;background:#9fba83}
+.marketing-phone-welcome{display:grid;gap:8px;margin:31px 3px 19px}
+.marketing-phone-welcome small{color:#8d9c7a;font:700 7px var(--font-display);letter-spacing:.16em}
+.marketing-phone-welcome b{max-width:180px;color:#29372e;font:600 24px/1.06 var(--font-display);letter-spacing:-.05em}
+.marketing-phone-welcome p{margin:0;color:#91998a;font-size:9px;line-height:1.55}
+.marketing-qr-art{display:grid;place-items:center;padding:15px;border:1px solid #e8e9de;border-radius:15px;background:#fff}
+.marketing-qr-pattern{width:172px;height:172px;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);gap:3px;padding:7px;border-radius:6px;background:#fff}
+.marketing-qr-pattern i{border-radius:1px}
+.marketing-qr-pattern i.dark{background:#293c2e}
+.marketing-qr-pattern i.mid{background:#9eae8e}
+.marketing-qr-pattern i.light{background:#eef0e5}
+.marketing-phone-note{display:grid;gap:4px;margin:15px 3px}
+.marketing-phone-note b{color:#344a39;font-size:11px}
+.marketing-phone-note span{color:#98a08f;font-size:9px}
+.marketing-stage-card{z-index:2;position:absolute;display:flex;align-items:center;gap:11px;min-width:230px;padding:14px 16px;border:1px solid rgba(68,87,64,.11);border-radius:15px;background:rgba(255,255,250,.94);box-shadow:0 18px 44px rgba(62,82,56,.12);backdrop-filter:blur(12px)}
+.stage-card-chat{top:86px;right:0;transform:rotate(3deg)}
+.stage-card-request{bottom:73px;left:-14px;transform:rotate(-3deg)}
+.stage-card-icon{width:31px;height:31px;display:grid;place-items:center;border-radius:10px;background:#e4ecd7;color:#638158}
+.marketing-stage-card div{display:grid;gap:4px}
+.marketing-stage-card b{color:#334438;font-size:10px}
+.marketing-stage-card small{color:#8d9886;font-size:8px}
+.stage-live-dot{width:8px;height:8px;margin-left:auto;border-radius:50%;background:#8fb178}
+.marketing-stage-label{position:absolute;right:0;bottom:21px;color:#8ea17f;font:700 8px var(--font-display);letter-spacing:.2em}
+.marketing-proof-strip{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:20px;padding:20px 25px;border-top:1px solid rgba(46,66,51,.1);border-bottom:1px solid rgba(46,66,51,.1);background:#efefe4;color:#86927d;font:700 8px var(--font-display);letter-spacing:.15em}
+.marketing-proof-strip b{width:4px;height:4px;border-radius:50%;background:#a5b692}
+.marketing-section,.marketing-plans{max-width:1280px;margin:auto;padding:105px clamp(20px,6vw,88px)}
+.marketing-section-heading{max-width:720px}
+.marketing-section-heading h2,.marketing-how h2{margin:17px 0 12px;color:#29382e;font:600 clamp(34px,4.5vw,56px)/1.04 var(--font-display);letter-spacing:-.06em}
+.marketing-section-heading>p,.marketing-how-copy>p{color:#7e897a;font-size:12px;line-height:1.8}
+.marketing-feature-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-top:38px}
+.marketing-feature-card{min-height:205px;padding:24px;border:1px solid rgba(56,82,59,.10);border-radius:17px;background:rgba(255,255,250,.76)}
+.marketing-feature-card small{color:#8ba376;font:700 9px var(--font-display);letter-spacing:.13em}
+.marketing-feature-card h3{margin:31px 0 9px;color:#2e4334;font:600 17px var(--font-display);letter-spacing:-.035em}
+.marketing-feature-card p{margin:0;color:#879183;font-size:10px;line-height:1.8}
+.marketing-how{display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);gap:70px;padding:90px clamp(20px,6vw,88px);background:#e9eddf}
+.marketing-how-copy{max-width:430px}
+.marketing-how-copy .marketing-primary{margin-top:22px}
+.marketing-steps{display:grid;gap:0}
+.marketing-steps>div{display:flex;gap:19px;padding:18px 0;border-bottom:1px solid rgba(57,80,58,.13)}
+.marketing-steps>div:first-child{padding-top:0}
+.marketing-steps>div:last-child{border-bottom:0;padding-bottom:0}
+.marketing-steps>div>span{width:31px;height:31px;flex:0 0 31px;display:grid;place-items:center;border-radius:50%;background:#d6e1c8;color:#54724c;font:700 10px var(--font-display)}
+.marketing-steps section b{color:#394a3b;font-size:12px}
+.marketing-steps section p{max-width:520px;margin:7px 0 0;color:#82907c;font-size:10px;line-height:1.75}
+.marketing-plan-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-top:38px}
+.marketing-plan-card{position:relative;display:flex;flex-direction:column;min-height:210px;padding:23px;border:1px solid rgba(56,82,59,.12);border-radius:17px;background:#fffefa}
+.marketing-plan-card.is-popular{border-color:#91a97c;box-shadow:0 16px 35px rgba(87,115,79,.13)}
+.marketing-plan-ribbon{position:absolute;top:14px;right:14px;color:#849b6f;font:700 7px var(--font-display);letter-spacing:.12em}
+.marketing-plan-card h3{margin:0 0 16px;color:#334638;font:600 16px var(--font-display)}
+.marketing-plan-price{color:#2d4534;font:600 28px var(--font-display);letter-spacing:-.05em}
+.marketing-plan-price span{display:block;margin-top:2px;color:#98a08f;font:400 9px var(--font-main);letter-spacing:0}
+.marketing-plan-card p{margin:10px 0 0;color:#839080;font-size:9px}
+.marketing-plan-card a{margin-top:auto;padding-top:17px;color:#54724f;font-size:10px;font-weight:700;text-decoration:none}
+.marketing-plan-note{display:block;margin-top:17px;color:#92998d;font-size:9px;line-height:1.7}
+.marketing-final-cta{padding:80px 20px;text-align:center;background:#354f3c;color:#f5f6ee}
+.marketing-final-cta .marketing-eyebrow{justify-content:center;color:#c6d6b8}
+.marketing-final-cta h2{max-width:650px;margin:16px auto 12px;color:#fff;font:600 clamp(32px,4.5vw,54px)/1.05 var(--font-display);letter-spacing:-.055em}
+.marketing-final-cta p{max-width:540px;margin:0 auto 25px;color:#d2dfca;font-size:11px;line-height:1.8}
+.marketing-final-cta .marketing-primary{background:#e4edda;color:#314d38;box-shadow:none}
+.marketing-footer{max-width:1280px;margin:auto;padding:22px clamp(20px,6vw,88px);display:flex;align-items:center;justify-content:space-between;gap:18px;color:#8a9785}
+.marketing-footer>span{font-size:9px}
+@media(max-width:980px){.marketing-hero{grid-template-columns:minmax(0,1fr) minmax(320px,.8fr);gap:10px}.marketing-feature-grid,.marketing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.marketing-how{gap:35px}}
+@media(max-width:700px){.marketing-nav-links{display:none}.marketing-hero{grid-template-columns:1fr;padding-top:65px}.marketing-product-stage{min-height:490px}.marketing-stage-card{min-width:205px}.stage-card-chat{right:0;top:48px}.stage-card-request{left:0;bottom:54px}.marketing-stage-label{bottom:7px}.marketing-how{grid-template-columns:1fr;padding-top:65px;padding-bottom:65px}.marketing-feature-grid,.marketing-plan-grid{grid-template-columns:1fr}.marketing-feature-card{min-height:160px}.marketing-feature-card h3{margin-top:20px}.marketing-proof-strip{gap:12px;font-size:7px}.marketing-footer{flex-wrap:wrap}.marketing-footer>span{order:3;width:100%}}
+
+.marketing-guest-features{display:grid;gap:8px;margin:12px 2px 16px}
+.marketing-guest-features>div{display:grid;grid-template-columns:25px 1fr;column-gap:8px;align-items:center;padding:10px;border:1px solid #e9eadf;border-radius:10px;background:#fffefa}
+.marketing-guest-features>div>span{grid-row:span 2;color:#8ea77a;font:700 8px var(--font-display)}
+.marketing-guest-features b{color:#394a3b;font-size:9px}
+.marketing-guest-features small{margin-top:3px;color:#929b8e;font-size:7px}
+
+
+/* Hotel-specific Gemini key management */
+.gemini-key-card{margin:22px 0 18px;padding:17px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.035)}
+.gemini-key-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gemini-key-card-head>div{display:grid;gap:6px}
+.gemini-key-card-head small{color:#a8a2b0;font:700 8px var(--font-display);letter-spacing:.16em}
+.gemini-key-card-head h3{margin:0;color:#f2eef5;font:600 17px var(--font-display)}
+.key-connected,.key-not-connected{flex:0 0 auto;padding:6px 9px;border-radius:999px;font:700 7px var(--font-display);letter-spacing:.1em}
+.key-connected{background:rgba(139,179,112,.14);color:#b3d59b}
+.key-not-connected{background:rgba(255,255,255,.07);color:#aaa4b1}
+.gemini-key-card>p,.gemini-key-card>small{display:block;color:#aaa5b1;font-size:9px;line-height:1.75}
+.gemini-key-card>a{display:inline-block;margin:3px 0 15px;color:var(--lime);font-size:9px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.gemini-key-card form{display:grid;gap:9px}
+.gemini-key-card form label{color:#d4d0d9;font-size:9px;font-weight:700}
+.gemini-key-card input{width:100%;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:rgba(0,0,0,.15);color:#fff;font-size:10px}
+.gemini-key-actions{display:flex;gap:8px;flex-wrap:wrap}
+.gemini-key-actions>*{flex:1}
+.gemini-key-card>small{margin-top:12px}
+@media(max-width:620px){.gemini-key-card{padding:13px}.gemini-key-card-head{align-items:flex-start;flex-direction:column}}

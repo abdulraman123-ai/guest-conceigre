@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { randomBytes } from "node:crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const PRICE_ENV: Record<string,string> = {
-  starter: "PADDLE_PRICE_STARTER",
-  growth: "PADDLE_PRICE_GROWTH",
-  scale: "PADDLE_PRICE_SCALE",
+const PLAN_ENV: Record<string,string> = {
+  starter: "PAYSTACK_PLAN_STARTER",
+  growth: "PAYSTACK_PLAN_GROWTH",
+  scale: "PAYSTACK_PLAN_SCALE",
 };
 
 export async function POST(request: NextRequest) {
@@ -25,14 +26,17 @@ export async function POST(request: NextRequest) {
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    const apiKey = process.env.PADDLE_API_KEY;
-    const priceEnv = PRICE_ENV[planCode];
-    const priceId = priceEnv ? process.env[priceEnv] : "";
-    if (!supabaseUrl || !publishableKey) return NextResponse.json({ error: "GuestLoop database configuration is incomplete." }, { status: 503 });
-    if (!apiKey || !priceId) {
+    const secretKey = process.env.PAYSTACK_SECRET_KEY?.trim();
+    const internalSecret = process.env.GUESTLOOP_INTERNAL_SECRET?.trim();
+    const planEnv = PLAN_ENV[planCode];
+    const providerPlanCode = planEnv ? process.env[planEnv]?.trim() : "";
+    if (!supabaseUrl || !publishableKey || !internalSecret) {
+      return NextResponse.json({ error: "GuestLoop billing service is not fully configured." }, { status: 503 });
+    }
+    if (!secretKey || !providerPlanCode) {
       return NextResponse.json({
-        error: "Paddle checkout is not configured yet. Add PADDLE_API_KEY and " + priceEnv + " to the Vercel project environment variables.",
-        code: "PADDLE_SETUP_REQUIRED"
+        error: "Paystack checkout is not configured yet. The billing administrator must add PAYSTACK_SECRET_KEY and " + planEnv + " in Vercel.",
+        code: "PAYSTACK_SETUP_REQUIRED",
       }, { status: 503 });
     }
 
@@ -41,66 +45,74 @@ export async function POST(request: NextRequest) {
       global: { headers: { Authorization: "Bearer " + token } },
     });
     const { data: auth, error: authError } = await db.auth.getUser(token);
-    if (authError || !auth.user) return NextResponse.json({ error: "Your sign-in session has expired." }, { status: 401 });
+    if (authError || !auth.user?.email) return NextResponse.json({ error: "Your sign-in session has expired." }, { status: 401 });
 
-    const { data: membership, error: membershipError } = await db
-      .from("guestloop_memberships")
-      .select("role")
-      .eq("hotel_id", hotelId)
-      .eq("user_id", auth.user.id)
+    const { data: plan, error: planError } = await db
+      .from("guestloop_plans")
+      .select("plan_code,monthly_price_cents,currency,is_active")
+      .eq("plan_code", planCode)
+      .eq("is_active", true)
       .maybeSingle();
-    if (membershipError) return NextResponse.json({ error: "Could not verify hotel billing access." }, { status: 503 });
-    if (!membership || !["owner","admin"].includes(membership.role)) {
-      return NextResponse.json({ error: "Only this hotel's owner or admin can change its plan." }, { status: 403 });
+    if (planError) return NextResponse.json({ error: "Could not load this GuestLoop plan." }, { status: 503 });
+    if (!plan || plan.currency !== "NGN" || plan.monthly_price_cents <= 0) {
+      return NextResponse.json({ error: "This plan is not configured for Nigerian Naira billing." }, { status: 409 });
     }
 
-    const environment = process.env.PADDLE_ENV === "production" ? "https://api.paddle.com" : "https://sandbox-api.paddle.com";
-    const checkoutUrl = process.env.PADDLE_DEFAULT_CHECKOUT_URL;
-    const payload: Record<string, unknown> = {
-      items: [{ price_id: priceId, quantity: 1 }],
-      custom_data: {
+    const reference = "gl" + randomBytes(18).toString("hex");
+    const { data: checkout, error: checkoutError } = await db.rpc("guestloop_create_billing_checkout", {
+      p_hotel_id: hotelId,
+      p_plan_code: planCode,
+      p_reference: reference,
+      p_customer_email: auth.user.email,
+      p_internal_secret: internalSecret,
+    });
+    if (checkoutError) {
+      return NextResponse.json({ error: checkoutError.message || "Could not prepare the hotel checkout." }, { status: 403 });
+    }
+
+    const origin = request.nextUrl.origin;
+    const callbackUrl = origin + "/workspace?billing=return";
+    const payload = {
+      email: auth.user.email,
+      amount: String(checkout?.amount || plan.monthly_price_cents),
+      currency: "NGN",
+      plan: providerPlanCode,
+      reference,
+      callback_url: callbackUrl,
+      metadata: JSON.stringify({
         guestloop_hotel_id: hotelId,
         guestloop_plan_code: planCode,
-        guestloop_account_user_id: auth.user.id,
-      },
+        guestloop_reference: reference,
+      }),
     };
-    if (checkoutUrl) payload.checkout = { url: checkoutUrl };
 
-    const paddleResponse = await fetch(environment + "/transactions", {
+    const response = await fetch("https://api.paystack.co/transaction/initialize", {
       method: "POST",
-      headers: {
-        Authorization: "Bearer " + apiKey,
-        "Content-Type": "application/json",
-        "Paddle-Version": "1",
-      },
+      headers: { Authorization: "Bearer " + secretKey, "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       cache: "no-store",
       signal: AbortSignal.timeout(12_000),
     });
-    const paddleData = await paddleResponse.json().catch(() => ({}));
-    if (!paddleResponse.ok) {
-      console.error("[GuestLoop Paddle checkout failed]", {
-        status: paddleResponse.status,
-        requestId: paddleData?.meta?.request_id,
-      });
-      const providerMessage = typeof paddleData?.error?.detail === "string" ? paddleData.error.detail : "";
-      return NextResponse.json({
-        error: providerMessage || "Paddle could not create the checkout. Check the price ID, API permissions and default payment link.",
-      }, { status: 502 });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data?.status !== true) {
+      console.error("[GuestLoop Paystack checkout failed]", { status: response.status, message: data?.message });
+      return NextResponse.json({ error: data?.message || "Paystack could not initialize this subscription." }, { status: 502 });
     }
 
-    const url = paddleData?.data?.checkout?.url;
-    if (typeof url !== "string" || !url.startsWith("https://")) {
-      return NextResponse.json({ error: "Paddle created a transaction but did not return a checkout URL. Check your approved default payment link in Paddle." }, { status: 502 });
+    const checkoutUrl = data?.data?.authorization_url;
+    if (typeof checkoutUrl !== "string" || !checkoutUrl.startsWith("https://checkout.paystack.com/")) {
+      return NextResponse.json({ error: "Paystack did not return a valid hosted checkout URL." }, { status: 502 });
     }
 
     return NextResponse.json({
-      checkout_url: url,
-      transaction_id: paddleData.data.id,
-      status: paddleData.data.status,
+      checkout_url: checkoutUrl,
+      reference,
+      provider: "paystack",
+      currency: "NGN",
+      amount: plan.monthly_price_cents,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("[GuestLoop checkout route failed]", { name: error instanceof Error ? error.name : "UnknownError" });
+    console.error("[GuestLoop Paystack checkout route failed]", { name: error instanceof Error ? error.name : "UnknownError" });
     return NextResponse.json({ error: "Checkout could not be started. Please try again." }, { status: 502 });
   }
 }
