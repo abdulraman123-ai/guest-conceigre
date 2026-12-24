@@ -30,7 +30,7 @@ export function decryptHotelGeminiKey(record: { encrypted_key: string; iv: strin
     decipher.update(Buffer.from(record.encrypted_key, "base64")),
     decipher.final(),
   ]).toString("utf8");
-  if (!decrypted || decrypted.length < 20 || decrypted.length > 256 || /\\s/.test(decrypted)) {
+  if (!decrypted || decrypted.length < 20 || decrypted.length > 256 || /\s/.test(decrypted)) {
     throw new Error("The saved hotel's Gemini key is invalid. Reconnect it in Settings.");
   }
   return decrypted;
