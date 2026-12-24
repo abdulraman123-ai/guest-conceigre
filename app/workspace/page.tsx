@@ -90,10 +90,19 @@ export default function HomePage(){
   const currentQuestion=aiQuestion.trim();
   if(!hotel||!currentQuestion||aiBusy)return;
   const userId="user-"+Date.now();
+  const localAssistantId="assistant-"+(Date.now()+1);
+  const greeting=/^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.\\s]*$/i.test(currentQuestion);
+  const thanks=/^(thanks|thank you|thx|thank you so much)[!.\\s]*$/i.test(currentQuestion);
+  if(greeting||thanks){
+   const instantText=greeting?"Hello! Welcome to "+hotel.name+". What can I help you with?":"You're welcome! Is there anything else I can help you with?";
+   setAiQuestion("");
+   setAiMessages(previous=>[...previous,{id:userId,role:"user",text:currentQuestion},{id:localAssistantId,role:"assistant",text:instantText}]);
+   return;
+  }
   const assistantId="assistant-"+(Date.now()+1);
   setAiQuestion("");
   setAiBusy(true);
-  setAiStatus("Preparing your message…");
+  setAiStatus("Thinking…");
   setAiMessages(previous=>[...previous,{id:userId,role:"user",text:currentQuestion}]);
   let assistantText="";
   try{
