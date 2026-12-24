@@ -474,7 +474,7 @@ export default function HomePage(){
     <p>{plan.monthly_ai_messages.toLocaleString()} AI messages per month</p>
     <p>Up to {plan.max_team_members} team members</p>
     <p>Up to {plan.max_properties} properties</p>
-    <button type="button" className={plan.plan_code===planSummary?.plan_code?"secondary-button":"action-button"} disabled={billingBusy||plan.plan_code===planSummary?.plan_code||plan.plan_code==="free"||!planSummary?.can_manage_billing||!billingSetup?.prices?.[plan.plan_code]} onClick={()=>startPlanCheckout(plan.plan_code)}>{plan.plan_code===planSummary?.plan_code?"Your current plan":plan.plan_code==="free"?"Included":billingBusy?"Starting checkout…":!billingSetup?.prices?.[plan.plan_code]?"Paystack setup pending":"Upgrade to "+plan.name}</button>
+    <button type="button" className={plan.plan_code===planSummary?.plan_code?"secondary-button":"action-button"} disabled={billingBusy||plan.plan_code===planSummary?.plan_code||plan.plan_code==="free"||!planSummary?.can_manage_billing||!billingSetup?.fullBillingReady||!billingSetup?.prices?.[plan.plan_code]} onClick={()=>startPlanCheckout(plan.plan_code)}>{plan.plan_code===planSummary?.plan_code?"Your current plan":plan.plan_code==="free"?"Included":billingBusy?"Starting checkout…":!billingSetup?.prices?.[plan.plan_code]?"Paystack setup pending":"Upgrade to "+plan.name}</button>
    </article>)}
   </div>
   <section className="panel billing-setup-note">
