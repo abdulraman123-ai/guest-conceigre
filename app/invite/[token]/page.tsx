@@ -12,16 +12,15 @@ export default function AcceptHotelInvitePage(){
  const [message,setMessage]=useState("Checking your GuestLoop session…");
  const [accepted,setAccepted]=useState(false);
 
- useEffect(()=>{
-  let active=true;
-  getSupabase().auth.getSession().then(({data,error})=>{
-   if(!active)return;
-   setSignedIn(Boolean(data.session?.user));
-   setMessage(error?"Could not check your session.":data.session?.user?"You are signed in. You can accept this hotel invitation.":"Sign in or create an account using the email address this invite was sent to.");
-   setChecking(false);
-  });
-  return()=>{active=false};
- },[]);
+ async function refreshSession(){
+  setChecking(true);
+  const {data,error}=await getSupabase().auth.getSession();
+  setSignedIn(Boolean(data.session?.user));
+  setMessage(error?"Could not check your session.":data.session?.user?"You are signed in. You can accept this hotel invitation.":"Sign in or create an account using the email address this invite was sent to.");
+  setChecking(false);
+ }
+
+ useEffect(()=>{void refreshSession()},[]);
 
  async function accept(){
   if(!token||busy)return;
@@ -46,7 +45,7 @@ export default function AcceptHotelInvitePage(){
    <small>GUESTLOOP · HOTEL TEAM</small>
    <h1>{accepted?"You're on the team.":"Join a hotel workspace."}</h1>
    <p>{message}</p>
-   {!checking&&!signedIn&&!accepted&&<a className="action-button" href="/workspace" target="_blank" rel="noreferrer">Open GuestLoop sign in</a>}
+   {!checking&&!signedIn&&!accepted&&<><a className="action-button" href="/workspace" target="_blank" rel="noreferrer">Open GuestLoop sign in</a><button type="button" className="invite-refresh" onClick={refreshSession}>I have signed in · Refresh status</button></>}
    {!checking&&signedIn&&!accepted&&<button className="action-button" type="button" onClick={accept} disabled={busy}>{busy?"Accepting…":"Accept invitation"}</button>}
    {accepted&&<a className="action-button" href="/workspace">Open workspace</a>}
    <small className="invite-note">Invitations are single-use, expire after 7 days and are tied to the invited email address.</small>
