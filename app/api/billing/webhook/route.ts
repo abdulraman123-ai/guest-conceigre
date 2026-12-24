@@ -1,106 +1,99 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function verifySignature(rawBody: string, signatureHeader: string, secret: string) {
-  const parts = signatureHeader.split(";").map(part => part.trim().split("="));
-  const timestamp = parts.find(([key]) => key === "ts")?.[1] || "";
-  const signatures = parts.filter(([key]) => key === "h1").map(([,value]) => value).filter(Boolean);
-  const seconds = Number(timestamp);
-  if (!timestamp || !Number.isFinite(seconds) || Math.abs(Date.now()/1000 - seconds) > 5 || !signatures.length) return false;
-  const expected = createHmac("sha256",secret).update(timestamp+":"+rawBody).digest();
-  return signatures.some(value=>{
-    try{
-      const supplied=Buffer.from(value,"hex");
-      return supplied.length===expected.length&&timingSafeEqual(supplied,expected);
-    }catch{return false}
-  });
+function secureEqualHex(expected: Buffer, value: string) {
+  if (!/^[0-9a-f]{128}$/i.test(value)) return false;
+  try {
+    const supplied = Buffer.from(value, "hex");
+    return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+  } catch {
+    return false;
+  }
+}
+
+function verifyPaystackSignature(rawBody: string, headers: Headers) {
+  const signingSecret = process.env.PAYSTACK_WEBHOOK_SECRET?.trim();
+  const apiSecret = process.env.PAYSTACK_SECRET_KEY?.trim();
+  const modern = headers.get("paystack-signature") || "";
+  if (modern && signingSecret) {
+    const fields = modern.split(",").map(part => part.trim());
+    const timestamp = fields.find(field => field.startsWith("t="))?.slice(2) || "";
+    const seconds = Number(timestamp);
+    if (!timestamp || !Number.isFinite(seconds) || Math.abs(Date.now() / 1000 - seconds) > 300) return false;
+    const signatures = fields.filter(field => field.startsWith("v1=")).map(field => field.slice(3).split(":").at(-1) || "");
+    if (!signatures.length) return false;
+    const expected = createHmac("sha512", signingSecret).update(timestamp + "." + rawBody).digest();
+    return signatures.some(signature => secureEqualHex(expected, signature));
+  }
+
+  // Legacy X-Paystack-Signature remains supported while the signing secret is being enabled.
+  const legacy = headers.get("x-paystack-signature") || "";
+  if (legacy && apiSecret) {
+    const expected = createHmac("sha512", apiSecret).update(rawBody).digest();
+    return secureEqualHex(expected, legacy);
+  }
+  return false;
 }
 
 export async function POST(request: NextRequest) {
-  const secret=process.env.PADDLE_WEBHOOK_SECRET;
-  const url=process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if(!secret||!url||!serviceKey){
-    return NextResponse.json({error:"Billing webhook is not configured."},{status:503});
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const internalSecret = process.env.GUESTLOOP_INTERNAL_SECRET?.trim();
+  if (!supabaseUrl || !supabaseKey || !internalSecret) {
+    return NextResponse.json({ error: "Paystack webhook is not configured." }, { status: 503 });
   }
 
-  const rawBody=await request.text();
-  const signature=request.headers.get("paddle-signature")||"";
-  if(!verifySignature(rawBody,signature,secret)){
-    return NextResponse.json({error:"Invalid webhook signature."},{status:401});
+  const rawBody = await request.text();
+  if (!verifyPaystackSignature(rawBody, request.headers)) {
+    return NextResponse.json({ error: "Invalid Paystack webhook signature." }, { status: 401 });
   }
 
-  try{
-    const event=JSON.parse(rawBody);
-    const eventId=typeof event?.event_id==="string"?event.event_id:"";
-    const eventType=typeof event?.event_type==="string"?event.event_type:"";
-    const data=event?.data||{};
-    if(!eventId||!eventType)return NextResponse.json({error:"Invalid Paddle event."},{status:400});
-
-    const admin=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
-    const subscriptionEvent=eventType.startsWith("subscription.");
-    const transactionCompleted=eventType==="transaction.completed";
-    if(subscriptionEvent||transactionCompleted){
-      const paddleSubscriptionId=subscriptionEvent?data.id:data.subscription_id;
-      let hotelId=typeof data?.custom_data?.guestloop_hotel_id==="string"?data.custom_data.guestloop_hotel_id:"";
-      let planCode=typeof data?.custom_data?.guestloop_plan_code==="string"?data.custom_data.guestloop_plan_code:"";
-
-      if(!hotelId&&paddleSubscriptionId){
-        const {data:existing}=await admin.from("guestloop_subscriptions").select("hotel_id,plan_code")
-          .eq("provider_subscription_id",paddleSubscriptionId).maybeSingle();
-        if(existing){hotelId=existing.hotel_id;if(!planCode)planCode=existing.plan_code;}
-      }
-
-      if(hotelId&&paddleSubscriptionId){
-        const allowedPlans=["starter","growth","scale"];
-        const normalizedPlan=allowedPlans.includes(planCode)?planCode:"";
-        if(subscriptionEvent&&!normalizedPlan){
-          return NextResponse.json({error:"Paddle subscription is missing GuestLoop plan metadata."},{status:422});
-        }
-        const rawStatus=typeof data.status==="string"?data.status:"active";
-        const status=["active","trialing","past_due","paused","canceled"].includes(rawStatus)?rawStatus:
-          eventType==="subscription.canceled"?"canceled":
-          eventType==="subscription.paused"?"paused":
-          eventType==="subscription.past_due"?"past_due":"active";
-
-        const period=data.current_billing_period||{};
-        const update:Record<string,unknown>={
-          hotel_id:hotelId,
-          plan_code:normalizedPlan||planCode||"starter",
-          status,
-          provider:"paddle",
-          provider_customer_id:typeof data.customer_id==="string"?data.customer_id:null,
-          provider_subscription_id:paddleSubscriptionId,
-          cancel_at_period_end:Boolean(data.scheduled_change?.action==="cancel"),
-          updated_at:new Date().toISOString(),
-        };
-        if(typeof data.customer?.email==="string")update.billing_email=data.customer.email;
-        if(typeof period.starts_at==="string")update.current_period_start=period.starts_at.slice(0,10);
-        if(typeof period.ends_at==="string")update.current_period_end=period.ends_at.slice(0,10);
-
-        const {error:updateError}=await admin.from("guestloop_subscriptions").upsert(update,{onConflict:"hotel_id"});
-        if(updateError){
-          console.error("[GuestLoop subscription sync failed]",{code:updateError.code});
-          return NextResponse.json({error:"Could not update the hotel subscription."},{status:500});
-        }
-      }
+  try {
+    const event = JSON.parse(rawBody);
+    const eventType = typeof event?.event === "string" ? event.event : "";
+    const data = event?.data || {};
+    if (!eventType || !data || typeof data !== "object") {
+      return NextResponse.json({ error: "Invalid Paystack event." }, { status: 400 });
     }
 
-    const {error:eventError}=await admin.from("guestloop_billing_events").upsert(
-      {event_id:eventId,event_type:eventType,provider:"paddle"},
-      {onConflict:"event_id",ignoreDuplicates:true}
-    );
-    if(eventError){
-      console.error("[GuestLoop billing event record failed]",{code:eventError.code});
-      return NextResponse.json({error:"Could not record billing event."},{status:500});
+    const subscription = data.subscription || {};
+    const customer = data.customer || {};
+    const eventId = typeof data.id === "number" || typeof data.id === "string"
+      ? String(data.id) + ":" + eventType
+      : createHash("sha256").update(rawBody).digest("hex");
+
+    const db = createClient(supabaseUrl, supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: result, error } = await db.rpc("guestloop_process_paystack_event", {
+      p_event_id: eventId,
+      p_event_type: eventType,
+      p_reference: typeof data.reference === "string" ? data.reference : "",
+      p_customer_code: typeof customer.customer_code === "string" ? customer.customer_code : "",
+      p_subscription_code: typeof subscription.subscription_code === "string"
+        ? subscription.subscription_code
+        : typeof data.subscription_code === "string" ? data.subscription_code : "",
+      p_paystack_status: typeof subscription.status === "string"
+        ? subscription.status
+        : typeof data.status === "string" ? data.status : "",
+      p_next_payment_date: typeof subscription.next_payment_date === "string"
+        ? subscription.next_payment_date
+        : typeof data.next_payment_date === "string" ? data.next_payment_date : null,
+      p_amount: Number.isFinite(Number(data.amount)) ? Number(data.amount) : null,
+      p_currency: typeof data.currency === "string" ? data.currency : "",
+      p_internal_secret: internalSecret,
+    });
+    if (error) {
+      console.error("[GuestLoop Paystack webhook processing failed]", { code: error.code || "unknown" });
+      return NextResponse.json({ error: "Could not process this Paystack event." }, { status: 500 });
     }
-    return NextResponse.json({received:true},{headers:{"Cache-Control":"no-store"}});
-  }catch(error){
-    console.error("[GuestLoop Paddle webhook failed]",{name:error instanceof Error?error.name:"UnknownError"});
-    return NextResponse.json({error:"Webhook processing failed."},{status:500});
+    return NextResponse.json({ received: true, result }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("[GuestLoop Paystack webhook parse failed]", { name: error instanceof Error ? error.name : "UnknownError" });
+    return NextResponse.json({ error: "Paystack webhook processing failed." }, { status: 500 });
   }
 }
