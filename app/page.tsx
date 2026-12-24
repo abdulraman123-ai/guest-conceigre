@@ -50,12 +50,12 @@ export default function HomePage() {
           <div className="marketing-phone">
             <div className="marketing-phone-top"><span>GUESTLOOP</span><i></i></div>
             <div className="marketing-phone-welcome"><small>YOUR HOTEL, CONNECTED</small><b>A better stay starts here.</b><p>Hotel information and help, one scan away.</p></div>
-            <div className="marketing-qr-art" aria-label="Decorative QR pattern illustration">
-              <div className="marketing-qr-pattern">
-                {Array.from({length:64},(_,index)=><i key={index} className={(index*7+index%5)%3===0?"dark":(index*11)%4===0?"light":"mid"}></i>)}
-              </div>
+            <div className="marketing-guest-features">
+              <div><span>01</span><b>Hotel information</b><small>Only details your team publishes</small></div>
+              <div><span>02</span><b>Concierge chat</b><small>Connected to this hotel's Gemini account</small></div>
+              <div><span>03</span><b>Send a request</b><small>Delivered to your team's inbox</small></div>
             </div>
-            <div className="marketing-phone-note"><b>Guest portal</b><span>Scan the room QR code</span></div>
+            <div className="marketing-phone-note"><b>Your hotel's real guest portal</b><span>Room QR codes are generated in your workspace</span></div>
           </div>
           <div className="marketing-stage-card stage-card-chat"><span className="stage-card-icon">✦</span><div><b>Hotel concierge</b><small>Uses your approved hotel information</small></div><span className="stage-live-dot"></span></div>
           <div className="marketing-stage-card stage-card-request"><span className="stage-card-icon">✓</span><div><b>Guest request received</b><small>Visible in your team inbox</small></div></div>
