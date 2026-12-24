@@ -1037,3 +1037,23 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,t
 .marketing-guest-features>div>span{grid-row:span 2;color:#8ea77a;font:700 8px var(--font-display)}
 .marketing-guest-features b{color:#394a3b;font-size:9px}
 .marketing-guest-features small{margin-top:3px;color:#929b8e;font-size:7px}
+
+
+/* Hotel-specific Gemini key management */
+.gemini-key-card{margin:22px 0 18px;padding:17px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.035)}
+.gemini-key-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gemini-key-card-head>div{display:grid;gap:6px}
+.gemini-key-card-head small{color:#a8a2b0;font:700 8px var(--font-display);letter-spacing:.16em}
+.gemini-key-card-head h3{margin:0;color:#f2eef5;font:600 17px var(--font-display)}
+.key-connected,.key-not-connected{flex:0 0 auto;padding:6px 9px;border-radius:999px;font:700 7px var(--font-display);letter-spacing:.1em}
+.key-connected{background:rgba(139,179,112,.14);color:#b3d59b}
+.key-not-connected{background:rgba(255,255,255,.07);color:#aaa4b1}
+.gemini-key-card>p,.gemini-key-card>small{display:block;color:#aaa5b1;font-size:9px;line-height:1.75}
+.gemini-key-card>a{display:inline-block;margin:3px 0 15px;color:var(--lime);font-size:9px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.gemini-key-card form{display:grid;gap:9px}
+.gemini-key-card form label{color:#d4d0d9;font-size:9px;font-weight:700}
+.gemini-key-card input{width:100%;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:rgba(0,0,0,.15);color:#fff;font-size:10px}
+.gemini-key-actions{display:flex;gap:8px;flex-wrap:wrap}
+.gemini-key-actions>*{flex:1}
+.gemini-key-card>small{margin-top:12px}
+@media(max-width:620px){.gemini-key-card{padding:13px}.gemini-key-card-head{align-items:flex-start;flex-direction:column}}
