@@ -295,4 +295,5 @@ begin
 end;
 $$;
 revoke all on function public.guestloop_process_paystack_event(text,text,text,text,text,text,timestamptz,bigint,text,text) from public;
-grant execute on function public.guestloop_process_paystack_event(text,text,text,text,text,text,timestamptz,bigint,text,text) to anon,authenticated;
+revoke all on function public.guestloop_process_paystack_event(text,text,text,text,text,text,timestamptz,bigint,text,text) from public,authenticated;
+grant execute on function public.guestloop_process_paystack_event(text,text,text,text,text,text,timestamptz,bigint,text,text) to anon;
