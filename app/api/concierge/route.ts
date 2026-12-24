@@ -73,9 +73,9 @@ function sleep(ms: number) {
 
 function getModels() {
   // Prefer Google's low-latency Flash-Lite family for interactive guest messages.
-  const primary = (process.env.GEMINI_MODEL || "gemini-3.1-flash-lite").trim();
-  const fallback = (process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite").trim();
-  const reserve = (process.env.GEMINI_LAST_RESORT_MODEL || "gemini-3.8-flash").trim();
+  const primary = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+  const fallback = (process.env.GEMINI_FALLBACK_MODEL || "gemini-3.8-flash").trim();
+  const reserve = (process.env.GEMINI_LAST_RESORT_MODEL || "gemini-3.1-flash-lite").trim();
   const valid = (model: string) => /^[a-zA-Z0-9._-]{3,100}$/.test(model);
   if (![primary, fallback, reserve].every(valid)) throw new Error("Gemini model configuration is invalid.");
   return [...new Set([primary, fallback, reserve])];
