@@ -388,10 +388,10 @@ function verifiedInfoFallback(hotelName: string) {
 
 function instantGreeting(hotelName: string, message: string) {
   const value = message.trim().toLocaleLowerCase();
-  if (/^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.\\s]*$/.test(value)) {
+  if (/^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.\s]*$/.test(value)) {
     return "Hello! Welcome to " + hotelName + ". What can I help you with?";
   }
-  if (/^(thanks|thank you|thx|thank you so much)[!.\\s]*$/.test(value)) {
+  if (/^(thanks|thank you|thx|thank you so much)[!.\s]*$/.test(value)) {
     return "You're welcome! Is there anything else I can help you with?";
   }
   return null;
