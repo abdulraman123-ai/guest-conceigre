@@ -58,7 +58,7 @@ export default function HomePage() {
             <div className="marketing-phone-note"><b>Your hotel's real guest portal</b><span>Room QR codes are generated in your workspace</span></div>
           </div>
           <div className="marketing-stage-card stage-card-chat"><span className="stage-card-icon">✦</span><div><b>Hotel concierge</b><small>Uses your approved hotel information</small></div><span className="stage-live-dot"></span></div>
-          <div className="marketing-stage-card stage-card-request"><span className="stage-card-icon">✓</span><div><b>Guest request received</b><small>Visible in your team inbox</small></div></div>
+          <div className="marketing-stage-card stage-card-request"><span className="stage-card-icon">✓</span><div><b>Guest request inbox</b><small>Your hotel team manages requests here</small></div></div>
           <div className="marketing-stage-label">YOUR HOTEL, IN ONE PLACE</div>
         </div>
       </section>
