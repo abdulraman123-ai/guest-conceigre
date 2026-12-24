@@ -183,12 +183,11 @@ function streamGeminiResponse(models: string[], key: string, payload: GeminiPayl
           for (let attempt = 0; attempt < attempts && !cancelled; attempt++) {
             const abort = new AbortController();
             activeAbort = abort;
-            let timeout: ReturnType<typeof setTimeout>;
+            let timeout: ReturnType<typeof setTimeout> = setTimeout(() => abort.abort(), STREAM_IDLE_TIMEOUT_MS);
             const resetIdleTimeout = () => {
               clearTimeout(timeout);
               timeout = setTimeout(() => abort.abort(), STREAM_IDLE_TIMEOUT_MS);
             };
-            resetIdleTimeout();
             let accumulated = "";
             let receivedText = false;
 
