@@ -1,4 +1,6 @@
 -- GuestLoop per-hotel Gemini vault and Paystack Nigeria billing.
+-- Make the existing generic updated_at trigger safe against mutable search_path.
+alter function public.set_updated_at() set search_path = '';
 -- The live Supabase schema was applied to project ikdymcuirftvbkzgraam on 2026-12-24.
 --
 -- Provisioning note:
