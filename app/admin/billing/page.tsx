@@ -68,13 +68,23 @@ export default function PlatformBillingAdmin() {
   }
 
   useEffect(()=>{
-    if(!isSupabaseConfigured()){setChecking(false);setError("Supabase is not configured.");return}
-    getSupabase().rpc("guestloop_is_platform_admin").then(({data,error:rpcError})=>{
-      if(rpcError)throw rpcError;
-      setIsAdmin(Boolean(data));
-      if(data)void refresh();
-    }).catch(cause=>setError(cause instanceof Error?cause.message:"Could not verify platform administrator access."))
-      .finally(()=>setChecking(false));
+    let active=true;
+    async function checkAccess(){
+      if(!isSupabaseConfigured()){setChecking(false);setError("Supabase is not configured.");return}
+      try{
+        const {data,error:rpcError}=await getSupabase().rpc("guestloop_is_platform_admin");
+        if(rpcError)throw rpcError;
+        if(!active)return;
+        setIsAdmin(Boolean(data));
+        if(data)void refresh();
+      }catch(cause){
+        if(active)setError(cause instanceof Error?cause.message:"Could not verify platform administrator access.");
+      }finally{
+        if(active)setChecking(false);
+      }
+    }
+    void checkAccess();
+    return()=>{active=false};
   },[]);
 
   async function saveBank(event:FormEvent){
