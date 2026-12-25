@@ -768,9 +768,11 @@ export async function POST(request: NextRequest) {
         const reason = usage?.reason;
         const error = reason === "monthly_limit_reached"
           ? "This hotel's monthly AI message allowance has been used. The hotel owner can upgrade its plan to continue using AI concierge."
-          : reason === "subscription_inactive"
-            ? "AI concierge is paused because this hotel's subscription is not active. Please contact the hotel team."
-            : "AI concierge is not available for this hotel right now.";
+          : reason === "subscription_expired"
+            ? "This hotel's GuestLoop service period has ended. Please renew the monthly maintenance invoice to continue using the concierge."
+            : reason === "subscription_inactive"
+              ? "AI concierge is paused because this hotel's subscription is not active. Please contact the hotel team."
+              : "AI concierge is not available for this hotel right now.";
         return NextResponse.json({
           error,
           code: reason === "monthly_limit_reached" ? "AI_LIMIT_REACHED" : "AI_SUBSCRIPTION_INACTIVE",
