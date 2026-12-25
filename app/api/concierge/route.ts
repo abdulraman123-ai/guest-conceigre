@@ -392,7 +392,7 @@ function hotelGeminiNotConnectedReply(hotelName: string) {
 
 function conciergeIdentityReply(hotelName: string, message: string) {
   const question = message.toLocaleLowerCase();
-  if (/\\b(what ai is this|what kind of ai|what are you|who are you|what is guestloop|are you (an? )?(ai|bot))\\b/.test(question)) {
+  if (/\b(what ai is this|what kind of ai|what are you|who are you|what is guestloop|are you (an? )?(ai|bot))\b/.test(question)) {
     return "I'm GuestLoop, the digital concierge for " + hotelName + ". I help guests find hotel-approved information and send requests to the hotel team.";
   }
   return null;
