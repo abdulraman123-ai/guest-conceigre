@@ -383,7 +383,19 @@ function answerFromVerifiedProfile(
 }
 
 function verifiedInfoFallback(hotelName: string) {
-  return "I don't have verified information for that question yet. Please contact reception or submit a request through the guest portal, and the hotel team can help.";
+  return "I'm GuestLoop, the digital concierge for " + hotelName + ". I can share details the hotel has saved, such as Wi-Fi, check-in and contact information. I don't have verified information for that particular question yet, so please contact the hotel team rather than rely on a guess.";
+}
+
+function hotelGeminiNotConnectedReply(hotelName: string) {
+  return "I'm GuestLoop, the digital concierge for " + hotelName + ". I can answer questions using the hotel's saved profile and published information. The hotel's Gemini connection has not been set up yet, so I can't answer broader questions with AI at the moment. Please contact the hotel team for anything not listed in the saved information.";
+}
+
+function conciergeIdentityReply(hotelName: string, message: string) {
+  const question = message.toLocaleLowerCase();
+  if (/\\b(what ai is this|what kind of ai|what are you|who are you|what is guestloop|are you (an? )?(ai|bot))\\b/.test(question)) {
+    return "I'm GuestLoop, the digital concierge for " + hotelName + ". I help guests find hotel-approved information and send requests to the hotel team.";
+  }
+  return null;
 }
 
 function instantGreeting(hotelName: string, message: string) {
@@ -610,6 +622,17 @@ export async function POST(request: NextRequest) {
       approved_faqs: approvedFaqs,
     };
 
+    // Identify the GuestLoop assistant without requiring an AI provider connection.
+    if (!diagnostic) {
+      const identityReply = conciergeIdentityReply(hotel.name, message);
+      if (identityReply) {
+        return NextResponse.json(
+          { reply: identityReply, source: "guestloop-concierge-identity" },
+          { headers: { "Cache-Control": "no-store" } }
+        );
+      }
+    }
+
     // Answer straightforward profile questions from the database, without a model round trip.
     // This also prevents a missing FAQ list from masking real saved hotel settings.
     if (!diagnostic) {
@@ -643,10 +666,17 @@ export async function POST(request: NextRequest) {
       });
     }
     if (!credential?.configured || !credential.encrypted_key || !credential.iv || !credential.auth_tag) {
-      return NextResponse.json({
-        error: "This hotel has not connected its own Google Gemini API key yet. Please contact the hotel team.",
-        code: "HOTEL_GEMINI_NOT_CONNECTED",
-      }, { status: 503, headers: { "Cache-Control": "no-store" } });
+      if (diagnostic) {
+        return NextResponse.json({
+          ok: false,
+          error: "This hotel's Google Gemini API key has not been connected yet.",
+          code: "HOTEL_GEMINI_NOT_CONNECTED",
+        }, { status: 503, headers: { "Cache-Control": "no-store" } });
+      }
+      return NextResponse.json(
+        { reply: hotelGeminiNotConnectedReply(hotel.name), source: "hotel-gemini-setup-pending" },
+        { headers: { "Cache-Control": "no-store" } }
+      );
     }
     let hotelGeminiKey = "";
     try {
