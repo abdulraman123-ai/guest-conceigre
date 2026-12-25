@@ -10,14 +10,18 @@ export async function GET() {
     protectedServerRpc: Boolean((process.env.GUESTLOOP_INTERNAL_SECRET || "").trim().length >= 40),
     hotelTenantAuthorization: database,
   };
-  const billing = {
-    provider: "paystack",
-    api: Boolean(process.env.PAYSTACK_SECRET_KEY),
-    plans: Boolean(process.env.PAYSTACK_PLAN_STARTER && process.env.PAYSTACK_PLAN_GROWTH && process.env.PAYSTACK_PLAN_SCALE),
-    webhook: Boolean(process.env.PAYSTACK_WEBHOOK_SECRET || process.env.PAYSTACK_SECRET_KEY),
-  };
   return NextResponse.json(
-    { ready: Object.values(checks).every(Boolean), checks, billing },
+    {
+      ready: Object.values(checks).every(Boolean),
+      checks,
+      billing: {
+        provider: "manual-bank-transfer",
+        currency: "NGN",
+        invoices: true,
+        paymentVerification: "manual-admin-review",
+        adminConsole: "/admin/billing",
+      },
+    },
     { headers: { "Cache-Control": "no-store" } }
   );
 }

@@ -1057,3 +1057,131 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,t
 .gemini-key-actions>*{flex:1}
 .gemini-key-card>small{margin-top:12px}
 @media(max-width:620px){.gemini-key-card{padding:13px}.gemini-key-card-head{align-items:flex-start;flex-direction:column}}
+
+
+/* Manual NGN bank transfer billing */
+.manual-billing-panel{display:grid;gap:18px;padding:clamp(18px,2.2vw,27px);border:1px solid rgba(64,89,65,.12);border-radius:16px;background:rgba(255,255,250,.92);color:#314334;box-shadow:0 12px 38px rgba(44,64,44,.055)}
+.manual-billing-heading,.manual-admin-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.manual-billing-heading small,.manual-admin-card-heading small{color:#849377;font:700 8px var(--font-display);letter-spacing:.16em}
+.manual-billing-heading h2,.manual-admin-card-heading h2{margin:7px 0;color:#314334;font:600 clamp(19px,2vw,24px) var(--font-display);letter-spacing:-.04em}
+.manual-billing-heading p,.manual-billing-actions p,.manual-billing-panel>p{margin:0;color:#7f897b;font-size:10px;line-height:1.75}
+.manual-payment-badge,.manual-configured,.manual-unconfigured{flex:0 0 auto;padding:7px 10px;border-radius:999px;background:#eaf1e2;color:#627d56;font:700 7px var(--font-display);letter-spacing:.12em}
+.manual-unconfigured{background:#f4eee4;color:#927448}
+.manual-bank-card{padding:17px;border:1px solid #e1e8d8;border-radius:13px;background:linear-gradient(135deg,#f1f5e9,#fbfaf3)}
+.manual-bank-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.manual-bank-title b{color:#344b39;font:600 13px var(--font-display)}
+.manual-bank-title span{color:#8d9982;font-size:8px}
+.manual-bank-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.manual-bank-grid>div{display:grid;gap:5px;min-width:0}
+.manual-bank-grid small{color:#8e9a82;font:700 7px var(--font-display);letter-spacing:.14em}
+.manual-bank-grid b{color:#304633;font-size:12px;overflow-wrap:anywhere}
+.manual-bank-number{grid-column:1/-1}
+.manual-copy{justify-self:start;padding:5px 9px;border:1px solid #d7e2cc;border-radius:6px;background:#fff;color:#58764e;font-size:8px;font-weight:700}
+.manual-bank-instructions{margin:12px 0 0;color:#76846f;font-size:9px;line-height:1.7}
+.manual-bank-missing{padding:11px;border-radius:9px;background:#fff9ee;color:#806a48}
+.manual-bank-missing b{font-size:10px}
+.manual-bank-missing p{margin:5px 0 0;font-size:9px;line-height:1.65}
+.manual-billing-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.manual-billing-summary>div{display:grid;gap:6px;padding:12px;border:1px solid rgba(64,89,65,.1);border-radius:10px;background:#fff}
+.manual-billing-summary small{color:#899582;font:700 7px var(--font-display);letter-spacing:.12em}
+.manual-billing-summary b{color:#394c3a;font-size:10px;overflow-wrap:anywhere}
+.manual-billing-actions{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px;border:1px solid #e7e9df;border-radius:11px;background:#fff}
+.manual-billing-actions>div{max-width:600px}
+.manual-billing-actions b{color:#374b3a;font-size:11px}
+.manual-billing-actions p{margin-top:5px}
+.manual-billing-actions .action-button{flex:0 0 auto;white-space:nowrap}
+.manual-invoices-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.manual-invoices-title h3{margin:0;color:#384b3a;font:600 15px var(--font-display)}
+.manual-invoices-title button{border:0;background:transparent;color:#66845c;font-size:9px;font-weight:700}
+.manual-empty{padding:17px;border:1px dashed #dce4d5;border-radius:10px;color:#869181;font-size:10px;line-height:1.7}
+.manual-invoice-list{display:grid;gap:11px}
+.manual-invoice{display:grid;gap:12px;padding:15px;border:1px solid #e4e9df;border-radius:12px;background:#fff}
+.manual-invoice-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.manual-invoice-top>div{display:grid;gap:5px}
+.manual-invoice-top small{color:#849477;font:700 7px var(--font-display);letter-spacing:.14em}
+.manual-invoice-top b{color:#344737;font-size:11px}
+.manual-invoice-amount{color:#2f4936;font:600 22px var(--font-display)}
+.manual-invoice-period,.manual-invoice-note{margin:0;color:#84907f;font-size:9px;line-height:1.6}
+.manual-invoice-note{padding:8px 10px;border-radius:7px;background:#fff8ec;color:#866c44}
+.manual-invoice-status{display:inline-flex;align-items:center;padding:6px 9px;border-radius:999px;background:#f3eee4;color:#8f744b;font-size:8px;font-weight:700;text-transform:capitalize}
+.manual-invoice-status.payment_submitted{background:#eaf2fb;color:#5c7899}
+.manual-invoice-status.paid{background:#eaf3e4;color:#557b49}
+.manual-invoice-status.rejected{background:#f7eae5;color:#a45e4c}
+.manual-transfer-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-top:10px;border-top:1px solid #edf0e8}
+.manual-transfer-form label{display:grid;gap:6px;color:#64735f;font-size:8px;font-weight:700}
+.manual-transfer-form input{min-width:0;padding:10px;border:1px solid #dfe6d9;border-radius:7px;background:#fff;color:#314334;font-size:10px}
+.manual-transfer-form button{grid-column:1/-1;justify-self:start;padding:10px 13px;border:0;border-radius:8px;background:#3e5d45;color:white;font-size:9px;font-weight:700}
+.manual-transfer-form button:disabled{opacity:.5}
+.manual-submitted-note,.manual-paid-note{margin:0;color:#607d54;font-size:9px}
+.manual-admin-link{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid #e7ebdf;color:#87917f;font-size:9px}
+.manual-admin-link a{color:#587b50;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.manual-billing-alert{padding:10px 12px;border-radius:8px;font-size:9px;line-height:1.6}
+.manual-billing-alert.error{background:#fff0ec;color:#9c594b}
+.manual-billing-alert.success{background:#edf5e7;color:#557748}
+.manual-plan-intro{padding:16px;border:1px solid #dce8d4;background:#f2f6eb}
+.manual-plan-intro b{color:#39533a;font:600 13px var(--font-display)}
+.manual-plan-intro p{margin:6px 0 0;color:#798775;font-size:9px;line-height:1.75}
+.manual-plan-note{display:block;margin-top:auto;padding-top:12px;color:#83907c;font-size:8px;line-height:1.6}
+
+.manual-admin-shell{min-height:100vh;padding:clamp(18px,4vw,48px) clamp(16px,4vw,52px);background:#f5f2e9;color:#314334}
+.manual-admin-header{max-width:1180px;margin:0 auto 24px;display:flex;align-items:flex-end;justify-content:space-between;gap:18px}
+.manual-admin-header>div{display:grid;gap:7px}
+.manual-admin-back{color:#64805a;font-size:10px;font-weight:700}
+.manual-admin-header small{margin-top:9px;color:#869578;font:700 8px var(--font-display);letter-spacing:.17em}
+.manual-admin-header h1{margin:0;color:#2e4133;font:600 clamp(30px,4vw,44px)/1.05 var(--font-display);letter-spacing:-.055em}
+.manual-admin-header p{max-width:650px;margin:0;color:#7f8a7b;font-size:11px;line-height:1.7}
+.manual-admin-header>button{padding:10px 14px;border:1px solid #dbe3d4;border-radius:8px;background:#fff;color:#56724f;font-size:9px;font-weight:700}
+.manual-admin-card{max-width:1180px;margin:0 auto 18px;padding:clamp(17px,2.5vw,25px);border:1px solid rgba(64,89,65,.12);border-radius:16px;background:#fffefa;box-shadow:0 12px 38px rgba(44,64,44,.045)}
+.manual-admin-card>p{max-width:850px;margin:0 0 16px;color:#84907e;font-size:10px;line-height:1.75}
+.manual-admin-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.manual-admin-form-grid label{display:grid;gap:6px;color:#5d7058;font-size:9px;font-weight:700}
+.manual-admin-form-grid input,.manual-admin-form-grid select,.manual-admin-form-grid textarea,.manual-admin-operator input{width:100%;min-width:0;padding:11px 12px;border:1px solid #dde5d7;border-radius:8px;background:#fff;color:#324535;font-size:10px}
+.manual-admin-form-grid option{background:#fff}
+.manual-admin-full{grid-column:1/-1}
+.manual-admin-primary,.manual-admin-secondary,.manual-admin-reject{justify-self:start;padding:11px 15px;border:0;border-radius:8px;background:#3c5a43;color:#fff;font-size:9px;font-weight:700}
+.manual-admin-secondary{background:#eaf0e4;color:#4f6e49}
+.manual-admin-reject{background:#f6ece8;color:#995d4e}
+.manual-admin-primary:disabled,.manual-admin-secondary:disabled,.manual-admin-reject:disabled{opacity:.5}
+.manual-admin-operator{display:flex;gap:9px;max-width:650px}
+.manual-admin-operator input{flex:1}
+.manual-admin-table-wrap{overflow-x:auto}
+.manual-admin-table{width:100%;border-collapse:collapse;min-width:650px}
+.manual-admin-table th{padding:11px;text-align:left;border-bottom:1px solid #e7ecdf;color:#87927f;font:700 7px var(--font-display);letter-spacing:.12em}
+.manual-admin-table td{padding:12px 11px;border-bottom:1px solid #eef0e9;color:#556653;font-size:9px}
+.manual-admin-invoices{display:grid;gap:10px}
+.manual-admin-invoices>p{color:#87927f;font-size:10px}
+.manual-admin-invoice{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:16px;border:1px solid #e4e9df;border-radius:11px;background:#fff}
+.manual-admin-invoice>div:first-child{display:grid;gap:7px}
+.manual-admin-invoice>div:first-child small{color:#879776;font:700 7px var(--font-display);letter-spacing:.13em}
+.manual-admin-invoice h3{margin:0;color:#334638;font:600 14px var(--font-display)}
+.manual-admin-invoice strong{color:#334b37;font:600 20px var(--font-display)}
+.manual-admin-invoice p{margin:0;color:#879181;font-size:8px;line-height:1.6}
+.manual-admin-invoice-status{display:grid;justify-items:end;gap:8px}
+.manual-admin-invoice-status>small{max-width:260px;color:#8c7860;font-size:8px;overflow-wrap:anywhere;text-align:right}
+.manual-admin-review{display:flex;gap:7px;margin-top:5px}
+.manual-admin-footer{max-width:1180px;margin:18px auto 0;display:flex;justify-content:space-between;gap:12px;color:#86917f;font-size:9px}
+.manual-admin-footer a{color:#53754c;font-weight:700}
+.manual-admin-alert{max-width:1180px;margin:0 auto 14px;padding:11px 13px;border-radius:8px;font-size:9px;line-height:1.6}
+.manual-admin-alert.error{background:#fff0ec;color:#9c594b}
+.manual-admin-alert.success{background:#edf5e7;color:#557748}
+@media(max-width:700px){
+ .manual-billing-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .manual-billing-actions{align-items:stretch;flex-direction:column}
+ .manual-billing-actions .action-button{width:100%}
+ .manual-admin-header{align-items:flex-start;flex-direction:column}
+ .manual-admin-form-grid{grid-template-columns:1fr}
+ .manual-admin-full{grid-column:auto}
+ .manual-admin-operator{flex-direction:column}
+ .manual-admin-invoice{flex-direction:column}
+ .manual-admin-invoice-status{justify-items:start}
+ .manual-admin-invoice-status>small{text-align:left}
+ .manual-admin-footer{flex-direction:column}
+}
+@media(max-width:480px){
+ .manual-billing-heading{flex-direction:column}
+ .manual-bank-grid{grid-template-columns:1fr}
+ .manual-bank-number{grid-column:auto}
+ .manual-transfer-form{grid-template-columns:1fr}
+ .manual-transfer-form button{grid-column:auto}
+ .manual-invoices-title{align-items:flex-start}
+}

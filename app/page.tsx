@@ -106,10 +106,10 @@ export default function HomePage() {
             {plan.popular&&<span className="marketing-plan-ribbon">POPULAR</span>}
             <h3>{plan.name}</h3><div className="marketing-plan-price">{plan.price}<span>/ month</span></div>
             <p>{plan.detail}</p><p>{plan.seats}</p>
-            <Link href="/workspace">{plan.name==="Free"?"Start free":"Choose "+plan.name}</Link>
+            <Link href="/workspace">{plan.name==="Free"?"Start free":"Request a setup invoice"}</Link>
           </article>)}
         </div>
-        <small className="marketing-plan-note">AI usage is measured per hotel. Each hotel supplies its own Google Gemini API key. Paid checkout is available after the Nigerian payment account is configured.</small>
+        <small className="marketing-plan-note">Each hotel connects its own Google Gemini API key. Paid hotels receive an agreed one-time setup invoice, then pay monthly maintenance by Nigerian bank transfer. Service is extended after the transfer is verified.</small>
       </section>
 
       <section className="marketing-final-cta">
