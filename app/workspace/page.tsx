@@ -227,7 +227,7 @@ export default function HomePage(){
    if(!streamFinished&&!assistantText.trim())throw new Error("The connection ended before Gemini returned a reply. Please try again.");
    if(!streamFinished&&assistantText.trim())throw new Error("The connection ended before Gemini finished its reply. Your partial answer is kept; resend to get a complete reply.");
   }catch(error){
-   setAiMessages(previous=>[...previous,{id:"error-"+Date.now(),role:"error",text:messageOf(error)}]);
+   setAiMessages(previous=>[...previous,{id:"assistant-"+Date.now(),role:"assistant",text:messageOf(error)}]);
   }finally{
    setAiStatus("");
    setAiBusy(false);
