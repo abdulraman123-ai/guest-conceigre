@@ -36,8 +36,10 @@ type GeminiPayload = {
 const windows = new Map<string, { startedAt: number; count: number }>();
 const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 12;
-const JSON_TIMEOUT_MS = 9_000;
-const STREAM_IDLE_TIMEOUT_MS = 10_000;
+const JSON_TIMEOUT_MS = 25_000;
+const STREAM_FIRST_BYTE_TIMEOUT_MS = 40_000;
+const STREAM_IDLE_TIMEOUT_MS = 25_000;
+const STREAM_TOTAL_TIMEOUT_MS = 95_000;
 const encoder = new TextEncoder();
 
 class GeminiRequestError extends Error {
@@ -166,6 +168,8 @@ async function generateJsonWithFallback(models: string[], key: string, payload: 
 function streamGeminiResponse(models: string[], key: string, payload: GeminiPayload) {
   let activeAbort: AbortController | null = null;
   let cancelled = false;
+  let deadlineReached = false;
+  let totalTimeout: ReturnType<typeof setTimeout> | null = null;
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -173,18 +177,24 @@ function streamGeminiResponse(models: string[], key: string, payload: GeminiPayl
         if (!cancelled) controller.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
       };
 
+      totalTimeout = setTimeout(() => {
+        deadlineReached = true;
+        activeAbort?.abort();
+      }, STREAM_TOTAL_TIMEOUT_MS);
+
       void (async () => {
         let lastError: unknown;
         send({ type: "status", message: "Thinking…" });
 
-        for (let modelIndex = 0; modelIndex < models.length && !cancelled; modelIndex++) {
+        for (let modelIndex = 0; modelIndex < models.length && !cancelled && !deadlineReached; modelIndex++) {
           const model = models[modelIndex];
-          const attempts = 1;
+          const attempts = 2;
 
-          for (let attempt = 0; attempt < attempts && !cancelled; attempt++) {
+          for (let attempt = 0; attempt < attempts && !cancelled && !deadlineReached; attempt++) {
             const abort = new AbortController();
             activeAbort = abort;
-            let timeout: ReturnType<typeof setTimeout> = setTimeout(() => abort.abort(), STREAM_IDLE_TIMEOUT_MS);
+            // Give Google more time to send its first event; after that, guard against a stalled stream.
+            let timeout: ReturnType<typeof setTimeout> = setTimeout(() => abort.abort(), STREAM_FIRST_BYTE_TIMEOUT_MS);
             const resetIdleTimeout = () => {
               clearTimeout(timeout);
               timeout = setTimeout(() => abort.abort(), STREAM_IDLE_TIMEOUT_MS);
@@ -273,11 +283,19 @@ function streamGeminiResponse(models: string[], key: string, payload: GeminiPayl
                 send({ type: "error", error: "The connection was interrupted after a partial reply. Please resend your message to get a complete answer." });
                 return;
               }
+              if (deadlineReached) break;
               if (!isRetryable(error)) break;
               if (error instanceof GeminiRequestError && error.status === 429) break;
+
+              // Retry transient network and Google server failures once before changing models.
+              if (attempt + 1 < attempts && (isTemporaryServerError(error) || (error instanceof Error && error.name === "TypeError"))) {
+                await sleep(500 * (attempt + 1));
+                continue;
+              }
               if (modelIndex + 1 < models.length) {
                 send({ type: "status", message: "Switching to a faster backup model…" });
               }
+              break;
             } finally {
               clearTimeout(timeout);
               if (activeAbort === abort) activeAbort = null;
@@ -285,17 +303,24 @@ function streamGeminiResponse(models: string[], key: string, payload: GeminiPayl
           }
         }
 
-        if (!cancelled) send({ type: "error", error: friendlyGeminiError(lastError) });
+        if (!cancelled) send({
+          type: "error",
+          error: deadlineReached
+            ? "Gemini took too long to respond. Your message is safe; please try again."
+            : friendlyGeminiError(lastError),
+        });
       })()
         .catch(error => {
           if (!cancelled) send({ type: "error", error: friendlyGeminiError(error) });
         })
         .finally(() => {
+          if (totalTimeout) clearTimeout(totalTimeout);
           if (!cancelled) controller.close();
         });
     },
     cancel() {
       cancelled = true;
+      if (totalTimeout) clearTimeout(totalTimeout);
       activeAbort?.abort();
     },
   });

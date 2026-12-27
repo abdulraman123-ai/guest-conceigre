@@ -4,6 +4,7 @@ import { encryptHotelGeminiKey, getGuestLoopInternalSecret } from "@/lib/hotel-a
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
 function getToken(request: NextRequest) {
   const authorization = request.headers.get("authorization") || "";
@@ -35,6 +36,64 @@ async function getOwnerDb(request: NextRequest, hotelId: string) {
   return db;
 }
 
+async function validateGeminiApiKey(apiKey: string) {
+  const models = [...new Set([
+    (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim(),
+    (process.env.GEMINI_FALLBACK_MODEL || "gemini-3.8-flash").trim(),
+  ])];
+  let lastStatus = 0;
+
+  for (const model of models) {
+    let response: Response;
+    try {
+      response = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: "Reply with OK." }] }],
+            generationConfig: { temperature: 0, maxOutputTokens: 8 },
+          }),
+          signal: AbortSignal.timeout(30_000),
+          cache: "no-store",
+        }
+      );
+    } catch (error) {
+      const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+      throw new Error(timedOut
+        ? "Google took too long to verify this key. Check your connection and try again."
+        : "GuestLoop could not reach Google to verify this key. Check your internet connection and try again.");
+    }
+
+    if (response.ok) return { model };
+
+    lastStatus = response.status;
+    const provider = await response.json().catch(() => ({}));
+    const providerMessage = typeof provider?.error?.message === "string" ? provider.error.message : "";
+
+    if (response.status === 401) {
+      throw new Error("Google rejected this API key. New Google AI Studio authorization keys can take up to one minute to activate. Wait 60 seconds, then try connecting it again.");
+    }
+
+    // A key may be valid while one model is unavailable to that project; try the backup model.
+    if ([403, 404, 429, 500, 502, 503, 504].includes(response.status)) continue;
+
+    throw new Error(providerMessage || "Google could not verify this Gemini API key. Check the key and try again.");
+  }
+
+  if (lastStatus === 403) {
+    throw new Error("Google denied Gemini access for this project. Check API access in Google AI Studio. Some Google projects are not eligible for free-tier access and may require the hotel owner to enable billing on their own Google account.");
+  }
+  if (lastStatus === 429) {
+    throw new Error("Google accepted the key but this project has no available Gemini quota right now. Check usage and rate limits in Google AI Studio, then try again.");
+  }
+  if (lastStatus === 404) {
+    throw new Error("Neither configured Gemini model is available to this Google project. Contact GuestLoop support before reconnecting.");
+  }
+  throw new Error("Google Gemini is temporarily unavailable. Please try connecting this key again shortly.");
+}
+
 export async function GET(request: NextRequest) {
   try {
     const hotelId = request.nextUrl.searchParams.get("hotel_id") || "";
@@ -60,6 +119,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Enter a valid Gemini API key from the hotel's Google AI Studio project." }, { status: 400 });
     }
     const db = await getOwnerDb(request, hotelId);
+    // Verify the customer's key before storing it, so the workspace never shows a false connected state.
+    const validation = await validateGeminiApiKey(apiKey);
     const encrypted = encryptHotelGeminiKey(apiKey);
     const { error } = await db.rpc("guestloop_store_hotel_ai_key", {
       p_hotel_id: hotelId,
@@ -69,7 +130,7 @@ export async function POST(request: NextRequest) {
       p_internal_secret: getGuestLoopInternalSecret(),
     });
     if (error) throw error;
-    return NextResponse.json({ configured: true, message: "This hotel's Gemini API key is encrypted and connected." }, {
+    return NextResponse.json({ configured: true, validated: true, model: validation.model, message: "Google verified this hotel's Gemini API key. It is encrypted and connected." }, {
       headers: { "Cache-Control": "no-store" }
     });
   } catch (error) {

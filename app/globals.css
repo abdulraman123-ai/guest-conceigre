@@ -1056,6 +1056,8 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,t
 .gemini-key-actions{display:flex;gap:8px;flex-wrap:wrap}
 .gemini-key-actions>*{flex:1}
 .gemini-key-card>small{margin-top:12px}
+.gemini-setup-instructions{margin:12px 0!important;padding:12px;border:1px solid rgba(173,190,140,.2);border-radius:10px;background:rgba(139,179,112,.08);color:#d3d0c8!important}
+.gemini-setup-instructions b{color:#e5edcf}
 @media(max-width:620px){.gemini-key-card{padding:13px}.gemini-key-card-head{align-items:flex-start;flex-direction:column}}
 
 
