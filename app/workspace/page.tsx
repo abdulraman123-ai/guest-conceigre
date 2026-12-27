@@ -7,15 +7,16 @@ import ManualBillingPanel from "../components/ManualBillingPanel";
 
 type Hotel = { id:string; name:string; slug:string; address:string|null; city:string|null; country:string|null; phone:string|null; contact_email:string|null; checkin_time:string|null; checkout_time:string|null; wifi_name:string|null; wifi_password:string|null;wifi_password_public:string|null; description:string|null; website:string|null; is_published:boolean };
 type Faq = { id:string; question:string; answer:string; is_public:boolean; sort_order:number };
-type GuestRequest = { id:string; guest_name:string; guest_email:string|null; guest_phone:string|null; room_number:string|null; request_type:string; details:string; status:"New"|"In progress"|"Done"; created_at:string };
+type GuestRequest = { id:string; guest_name:string; guest_email:string|null; guest_phone:string|null; room_number:string|null; request_type:string; details:string; status:"New"|"In progress"|"Done"; created_at:string; updated_at?:string };
 type Service = {id:string;name:string;category:string;description:string;availability:string|null;contact_phone:string|null;contact_email:string|null;is_public:boolean;sort_order:number};
-type Tab = "Overview"|"Guest requests"|"Hotel services"|"Concierge chat"|"Knowledge base"|"QR codes"|"Team"|"Plans & billing"|"Settings";
+type Tab = "Overview"|"Analytics"|"Guest requests"|"Hotel services"|"Concierge chat"|"Knowledge base"|"QR codes"|"Team"|"Plans & billing"|"Supabase connection"|"Settings";
 type ConciergeMessage = { id:string; role:"user"|"assistant"|"error"; text:string };
 type TeamMember = { user_id:string; email:string; role:"owner"|"admin"|"staff"; created_at:string };
 type PlanOption = { plan_code:string; name:string; monthly_price_cents:number; currency:string; monthly_ai_messages:number; max_team_members:number; max_properties:number; display_order:number };
-const nav:Tab[]=["Overview","Guest requests","Hotel services","Concierge chat","Knowledge base","QR codes","Team","Plans & billing","Settings"];
+const nav:Tab[]=["Overview","Analytics","Guest requests","Hotel services","Concierge chat","Knowledge base","QR codes","Team","Plans & billing","Supabase connection","Settings"];
 const slugify=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,42)||"hotel";
 const messageOf=(e:unknown)=>e instanceof Error?e.message:"Something went wrong. Please try again.";
+const escapeHtml=(value:string)=>value.replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]||char));
 const formatPlanPrice=(minor:number,currency:string)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:currency||"NGN",maximumFractionDigits:0}).format((minor||0)/100);
 const normaliseWebsite=(value:string)=>{const trimmed=value.trim();if(!trimmed)return "";const candidate=/^https?:\/\//i.test(trimmed)?trimmed:"https://"+trimmed;try{const parsed=new URL(candidate);if(!["http:","https:"].includes(parsed.protocol)||!parsed.hostname||parsed.username||parsed.password)return "";return parsed.toString()}catch{return ""}};
 
@@ -30,6 +31,10 @@ export default function HomePage(){
  const [serviceDraft,setServiceDraft]=useState({name:"",category:"",description:"",availability:"",contact_phone:"",contact_email:"",is_public:false});
  const [editingService,setEditingService]=useState("");
  const [requestFilter,setRequestFilter]=useState("All"),[search,setSearch]=useState(""),[room,setRoom]=useState(""),[qr,setQr]=useState(""),[websiteQr,setWebsiteQr]=useState("");
+ const [qrLocations,setQrLocations]=useState("Room 101\nRoom 102\nReception\nRestaurant");
+ const [qrBatch,setQrBatch]=useState<Array<{label:string;url:string;dataUrl:string}>>([]);
+ const [qrBatchBusy,setQrBatchBusy]=useState(false);
+ const [notificationPermission,setNotificationPermission]=useState("default");
  const [aiQuestion,setAiQuestion]=useState(""),[aiMessages,setAiMessages]=useState<ConciergeMessage[]>([]),[aiBusy,setAiBusy]=useState(false);
  const [aiStatus,setAiStatus]=useState("");
  const [aiConnection,setAiConnection]=useState<{status:"idle"|"checking"|"connected"|"error";message:string;model?:string;latencyMs?:number}>({status:"idle",message:"Not tested"});
@@ -42,6 +47,12 @@ export default function HomePage(){
  const hotel=hotels.find(x=>x.id===hotelId)||hotels[0]||null;
  const approvedFaqs=faqs.filter(item=>item.is_public);
  const fresh=requests.filter(x=>x.status==="New").length,open=requests.filter(x=>x.status!=="Done").length,done=requests.filter(x=>x.status==="Done").length;
+ const thirtyDaysAgo=Date.now()-30*24*60*60*1000;
+ const recentRequests=requests.filter(item=>new Date(item.created_at).getTime()>=thirtyDaysAgo);
+ const requestTypeCounts=recentRequests.reduce<Record<string,number>>((acc,item)=>{acc[item.request_type]=(acc[item.request_type]||0)+1;return acc;},{});
+ const topRequestTypes=Object.entries(requestTypeCounts).sort((a,b)=>b[1]-a[1]).slice(0,6);
+ const completedRequests=recentRequests.filter(item=>item.status==="Done");
+ const averageCompletionHours=completedRequests.length?completedRequests.reduce((sum,item)=>sum+Math.max(0,(new Date(item.updated_at||item.created_at).getTime()-new Date(item.created_at).getTime())/3600000),0)/completedRequests.length:null;
 
  function notify(s:string){setToast(s);window.setTimeout(()=>setToast(""),2600)}
  async function refreshHotels(current:any){
@@ -105,6 +116,24 @@ export default function HomePage(){
   return()=>{active=false};
  },[hotelId,user]);
  useEffect(()=>{setAiMessages([]);setAiQuestion("")},[hotelId]);
+ useEffect(()=>{if(typeof window!=="undefined"&&"Notification" in window)setNotificationPermission(Notification.permission)},[]);
+ useEffect(()=>{
+  if(!hotel)return;
+  const db=getSupabase();
+  const channel=db.channel("guestloop-requests-"+hotel.id)
+   .on("postgres_changes",{event:"*",schema:"public",table:"guestloop_requests",filter:"hotel_id=eq."+hotel.id},(payload:any)=>{
+    const next=(payload.new||{}) as GuestRequest;
+    if(payload.eventType==="INSERT"&&next.id){
+     setRequests(previous=>[next,...previous.filter(item=>item.id!==next.id)].slice(0,100));
+     notify("New guest request · "+(next.room_number?"Room "+next.room_number:"Reception"));
+     if(typeof window!=="undefined"&&"Notification" in window&&Notification.permission==="granted"){
+      try{const notice=new Notification("New GuestLoop request",{body:(next.request_type||"Guest request")+" · "+(next.room_number?"Room "+next.room_number:next.guest_name)});notice.onclick=()=>window.focus()}catch{}
+     }
+    }else if(payload.eventType==="UPDATE"&&next.id){setRequests(previous=>previous.map(item=>item.id===next.id?{...item,...next}:item))}
+    else if(payload.eventType==="DELETE"&&payload.old?.id){setRequests(previous=>previous.filter(item=>item.id!==payload.old.id))}
+   }).subscribe();
+  return()=>{void db.removeChannel(channel)};
+ },[hotelId]);
  useEffect(()=>{const node=transcriptRef.current;if(node)node.scrollTo({top:node.scrollHeight,behavior:"smooth"})},[aiMessages,aiBusy]);
  useEffect(()=>{if(!hotel)return;setHotelName(hotel.name);setAddress(hotel.address||"");setCity(hotel.city||"");setCountry(hotel.country||"");setPhone(hotel.phone||"");setContactEmail(hotel.contact_email||"");setWebsite(hotel.website||"");setDescription(hotel.description||"");setCheckin(hotel.checkin_time||"15:00");setCheckout(hotel.checkout_time||"11:00");setWifi(hotel.wifi_name||"");setWifiPass(hotel.wifi_password||"");setWifiPassPublic(Boolean(hotel.wifi_password_public))},[hotelId]);
  useEffect(()=>{if(!hotel||!hotel.is_published||!room.trim()||typeof window==="undefined"){setQr("");return}let cancelled=false;const timeout=window.setTimeout(()=>{QRCode.toDataURL(window.location.origin+"/guest/"+hotel.slug+"?room="+encodeURIComponent(room.trim()),{width:360,margin:2,errorCorrectionLevel:"M"}).then(value=>{if(!cancelled)setQr(value)}).catch(()=>{if(!cancelled)setQr("")})},180);return()=>{cancelled=true;window.clearTimeout(timeout)}},[hotelId,hotel?.is_published,room]);
@@ -116,7 +145,24 @@ export default function HomePage(){
  async function addFaq(event:FormEvent){event.preventDefault();if(!hotel)return;const {data,error:e}=await getSupabase().from("guestloop_faqs").insert({hotel_id:hotel.id,question,answer,is_public:false,sort_order:faqs.length}).select("*").single();if(e){setError(messageOf(e));return}setFaqs(p=>[...p,data as Faq]);setQuestion("");setAnswer("");notify("FAQ saved.")}
  async function saveFaq(f:Faq){const {data,error:e}=await getSupabase().from("guestloop_faqs").update({question:editQ,answer:editA}).eq("id",f.id).select("*").single();if(e){setError(messageOf(e));return}setFaqs(p=>p.map(x=>x.id===f.id?data as Faq:x));setEditing("");notify("FAQ updated.")}
  async function removeFaq(f:Faq){const {error:e}=await getSupabase().from("guestloop_faqs").delete().eq("id",f.id);if(e){setError(messageOf(e));return}setFaqs(p=>p.filter(x=>x.id!==f.id));}
- async function setStatus(r:GuestRequest,status:GuestRequest["status"]){const {error:e}=await getSupabase().from("guestloop_requests").update({status}).eq("id",r.id);if(e){setError(messageOf(e));return}setRequests(p=>p.map(x=>x.id===r.id?{...x,status}:x))}
+ async function setStatus(r:GuestRequest,status:GuestRequest["status"]){const {data,error:e}=await getSupabase().from("guestloop_requests").update({status}).eq("id",r.id).select("id,status,updated_at").single();if(e){setError(messageOf(e));return}setRequests(p=>p.map(x=>x.id===r.id?{...x,status:data.status,updated_at:data.updated_at}:x))}
+ async function enableBrowserNotifications(){if(!("Notification" in window)){setError("This browser does not support desktop notifications.");return}const permission=await Notification.requestPermission();setNotificationPermission(permission);notify(permission==="granted"?"Browser alerts enabled while this workspace is open.":permission==="denied"?"Browser alerts are blocked in browser settings.":"Notification permission was not granted.")}
+ async function generateQrBatch(){
+  if(!hotel)return;
+  if(!hotel.is_published){setError("Publish this hotel's guest portal before generating printable guest QR cards.");return}
+  const labels=[...new Set(qrLocations.split(/\\r?\\n/).map(value=>value.trim()).filter(Boolean))].slice(0,80);
+  if(!labels.length){setError("Enter at least one room or location, one per line.");return}
+  setQrBatchBusy(true);setError("");
+  try{const generated=await Promise.all(labels.map(async label=>({label,url:window.location.origin+"/guest/"+hotel.slug+"?room="+encodeURIComponent(label),dataUrl:await QRCode.toDataURL(window.location.origin+"/guest/"+hotel.slug+"?room="+encodeURIComponent(label),{width:480,margin:3,errorCorrectionLevel:"H",color:{dark:"#26352b",light:"#ffffff"}})})));setQrBatch(generated);notify(generated.length+" printable QR codes generated.")}
+  catch(error){setError(messageOf(error))}finally{setQrBatchBusy(false)}
+ }
+ function printQrBatch(){
+  if(!qrBatch.length)return;
+  const popup=window.open("","guestloop-qr-print","width=1000,height=800");
+  if(!popup){setError("Allow pop-ups for GuestLoop to print the QR cards.");return}
+  const cards=qrBatch.map(card=>'<article class="card"><img src="'+card.dataUrl+'" alt="QR code for '+escapeHtml(card.label)+'"><h2>'+escapeHtml(card.label)+'</h2><p>Scan for hotel information and guest requests</p><small>'+escapeHtml(hotel?.name||"GuestLoop")+'</small></article>').join("");
+  popup.document.open();popup.document.write('<!doctype html><html><head><title>GuestLoop QR cards</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#26352b}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.card{border:1px solid #dce3d6;border-radius:12px;padding:14px;text-align:center;break-inside:avoid}.card img{width:100%;max-width:210px}.card h2{font-size:18px;margin:8px 0}.card p,.card small{font-size:11px;color:#63715f}@media print{body{margin:8mm}.grid{gap:8mm}.card{padding:4mm}}</style></head><body><h1>'+escapeHtml(hotel?.name||"GuestLoop")+' · QR cards</h1><div class="grid">'+cards+'</div><script>window.onload=()=>window.print()</script></body></html>');popup.document.close();
+ }
  async function saveProfile(event:FormEvent){event.preventDefault();if(!hotel)return;if(website.trim()&&!normaliseWebsite(website)){setError("Enter a valid hotel website URL.");return}const {data,error:e}=await getSupabase().from("guestloop_hotels").update({name:hotelName,address:address||null,city:city||null,country:country||null,phone:phone||null,contact_email:contactEmail||null,website:website.trim()?normaliseWebsite(website):null,description:description.trim()||null,checkin_time:checkin.trim()||null,checkout_time:checkout.trim()||null,wifi_name:wifi||null,wifi_password:wifiPass||null,wifi_password_public:wifiPassPublic?(wifiPass||null):null}).eq("id",hotel.id).select("*").single();if(e){setError(messageOf(e));return}setHotels(p=>p.map(x=>x.id===data.id?data as Hotel:x));notify("Profile saved.")}
  async function publish(){if(!hotel)return;const ready=Boolean((hotel.address||hotel.city||hotel.country)&&(hotel.phone||hotel.contact_email));if(!hotel.is_published&&!ready){setError("Add a real hotel location and at least one contact method before publishing.");setTab("Settings");return}const value=!hotel.is_published;const {error:e}=await getSupabase().from("guestloop_hotels").update({is_published:value}).eq("id",hotel.id);if(e){setError(messageOf(e));return}setHotels(p=>p.map(x=>x.id===hotel.id?{...x,is_published:value}:x));notify(value?"Guest portal published.":"Guest portal unpublished.")}
  async function saveService(event:FormEvent){
