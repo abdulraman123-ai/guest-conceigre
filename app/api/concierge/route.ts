@@ -407,12 +407,22 @@ function answerFromVerifiedProfile(
   return null;
 }
 
-function verifiedInfoFallback(hotelName: string) {
-  return "I'm GuestLoop, the digital concierge for " + hotelName + ". I can share details the hotel has saved, such as Wi-Fi, check-in and contact information. I don't have verified information for that particular question yet, so please contact the hotel team rather than rely on a guess.";
+function verifiedInfoFallback(hotelName: string, language = "en") {
+  const replies: Record<string,string> = {
+    tr: "Ben GuestLoop, " + hotelName + " dijital danışmanıyım. Otelin kayıtlı bilgilerini paylaşabilirim. Bu soru için henüz doğrulanmış bir bilgi bulunmuyor; tahminde bulunmak yerine lütfen otel ekibiyle iletişime geçin.",
+    fr: "Je suis GuestLoop, le concierge numérique de " + hotelName + ". Je peux partager les informations enregistrées par l'hôtel. Je ne dispose pas encore d'une information vérifiée pour cette question ; veuillez contacter l'équipe de l'hôtel plutôt que de vous fier à une supposition.",
+    ar: "أنا GuestLoop، المساعد الرقمي لفندق " + hotelName + ". يمكنني مشاركة المعلومات المحفوظة لدى الفندق. لا تتوفر لدي حالياً معلومات موثقة عن هذا السؤال؛ يرجى التواصل مع فريق الفندق بدلاً من الاعتماد على التخمين."
+  };
+  return replies[language] || "I'm GuestLoop, the digital concierge for " + hotelName + ". I can share details the hotel has saved, such as Wi-Fi, check-in and contact information. I don't have verified information for that particular question yet, so please contact the hotel team rather than rely on a guess.";
 }
 
-function hotelGeminiNotConnectedReply(hotelName: string) {
-  return "I'm GuestLoop, the digital concierge for " + hotelName + ". I can answer questions using the hotel's saved profile and published information. The hotel's Gemini connection has not been set up yet, so I can't answer broader questions with AI at the moment. Please contact the hotel team for anything not listed in the saved information.";
+function hotelGeminiNotConnectedReply(hotelName: string, language = "en") {
+  const replies: Record<string,string> = {
+    tr: "Ben GuestLoop, " + hotelName + " dijital danışmanıyım. Otelin kayıtlı profilini ve yayınlanmış bilgilerini kullanabilirim. Otelin Gemini bağlantısı henüz kurulmadığından şu anda daha kapsamlı yapay zekâ yanıtları veremiyorum. Kayıtlı bilgilerde bulunmayan konular için lütfen otel ekibiyle iletişime geçin.",
+    fr: "Je suis GuestLoop, le concierge numérique de " + hotelName + ". Je peux répondre à partir du profil et des informations publiées par l'hôtel. La connexion Gemini de l'hôtel n'est pas encore configurée, je ne peux donc pas fournir de réponses IA plus larges pour le moment. Pour toute information absente, veuillez contacter l'équipe de l'hôtel.",
+    ar: "أنا GuestLoop، المساعد الرقمي لفندق " + hotelName + ". يمكنني الإجابة باستخدام ملف الفندق والمعلومات المنشورة. لم يتم إعداد اتصال Gemini الخاص بالفندق بعد، لذلك لا أستطيع حالياً تقديم إجابات ذكاء اصطناعي أوسع. يرجى التواصل مع فريق الفندق لأي معلومات غير مدرجة."
+  };
+  return replies[language] || "I'm GuestLoop, the digital concierge for " + hotelName + ". I can answer questions using the hotel's saved profile and published information. The hotel's Gemini connection has not been set up yet, so I can't answer broader questions with AI at the moment. Please contact the hotel team for anything not listed in the saved information.";
 }
 
 function conciergeIdentityReply(hotelName: string, message: string) {
@@ -677,7 +687,7 @@ export async function POST(request: NextRequest) {
     const hasVerifiedInformation = hasProfileFacts || cleanServices.length > 0 || approvedFaqs.length > 0;
     if (!hasVerifiedInformation && !diagnostic) {
       return NextResponse.json(
-        { reply: verifiedInfoFallback(hotel.name), source: "no-verified-information" },
+        { reply: verifiedInfoFallback(hotel.name, language), source: "no-verified-information" },
         { headers: { "Cache-Control": "no-store" } }
       );
     }
@@ -703,7 +713,7 @@ export async function POST(request: NextRequest) {
         }, { status: 503, headers: { "Cache-Control": "no-store" } });
       }
       return NextResponse.json(
-        { reply: hotelGeminiNotConnectedReply(hotel.name), source: "hotel-gemini-setup-pending" },
+        { reply: hotelGeminiNotConnectedReply(hotel.name, language), source: "hotel-gemini-setup-pending" },
         { headers: { "Cache-Control": "no-store" } }
       );
     }
@@ -757,7 +767,7 @@ export async function POST(request: NextRequest) {
     // Only use the static fallback when profile, services and FAQs are all empty.
     if (!hasVerifiedInformation) {
       return NextResponse.json(
-        { reply: verifiedInfoFallback(hotel.name), source: "no-verified-information" },
+        { reply: verifiedInfoFallback(hotel.name, language), source: "no-verified-information" },
         { headers: { "Cache-Control": "no-store" } }
       );
     }
