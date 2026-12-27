@@ -23,15 +23,10 @@ export default function SupabaseConnectionPage() {
   const hotel = hotels.find(item => item.id === hotelId) || null;
 
   async function callApi(path: string, init: RequestInit = {}) {
-    const response = await fetch(path, {
-      ...init,
-      headers: {
-        ...(init.headers || {}),
-        ...(token ? { Authorization: "Bearer " + token } : {}),
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
-      },
-      cache: "no-store",
-    });
+    const headers = new Headers(init.headers);
+    if (token) headers.set("Authorization", "Bearer " + token);
+    if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    const response = await fetch(path, { ...init, headers, cache: "no-store" });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data?.error || "GuestLoop could not complete this Supabase action.");
     return data;
