@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
       owner.db.from("guestloop_hotels").select("id,name,slug,address,city,country,phone,contact_email,website,description,checkin_time,checkout_time,wifi_name,wifi_password_public,is_published,updated_at").eq("id", hotelId).single(),
       owner.db.from("guestloop_faqs").select("id,question,answer,is_public,sort_order,updated_at").eq("hotel_id", hotelId).order("sort_order").limit(200),
       owner.db.from("guestloop_services").select("id,name,category,description,availability,contact_phone,contact_email,is_public,sort_order,updated_at").eq("hotel_id", hotelId).order("sort_order").limit(200),
-      owner.db.from("guestloop_requests").select("id,guest_name,guest_email,guest_phone,room_number,request_type,details,status,source,created_at,updated_at").eq("hotel_id", hotelId).order("created_at", { ascending: false }).limit(500),
+      owner.db.from("guestloop_requests").select("id,guest_name,guest_email,guest_phone,room_number,request_type,details,status,source,created_at,updated_at").eq("hotel_id", hotelId).order("created_at", { ascending: false }).limit(250),
     ]);
     if (hotelError || !hotel) throw new Error("Could not read the selected hotel's profile.");
     if (faqError || serviceError || requestError) throw new Error("Could not read all of this hotel's operational data for sync.");
@@ -73,9 +73,11 @@ do update set hotel_slug=excluded.hotel_slug,payload=excluded.payload,synced_at=
   } catch (error) {
     const message = error instanceof Error ? error.message : "Supabase sync failed.";
     if (owner && hotelId) {
-      await owner.db.rpc("guestloop_update_supabase_sync_status", {
-        p_hotel_id: hotelId, p_last_synced_at: null, p_sync_error: message, p_internal_secret: owner.internalSecret,
-      }).catch(() => undefined);
+      try {
+        await owner.db.rpc("guestloop_update_supabase_sync_status", {
+          p_hotel_id: hotelId, p_last_synced_at: null, p_sync_error: message, p_internal_secret: owner.internalSecret,
+        });
+      } catch { /* Preserve the original sync failure for the caller. */ }
     }
     return NextResponse.json({ error: message }, { status: 400 });
   }
