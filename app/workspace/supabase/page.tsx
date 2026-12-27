@@ -158,9 +158,7 @@ export default function SupabaseConnectionPage() {
   }
 
   async function syncNow() {
-    if (!hotel || !busy) {
-      if (!hotel) return;
-    }
+    if (!hotel || busy) return;
     setBusy(true);
     setError("");
     setMessage("");
