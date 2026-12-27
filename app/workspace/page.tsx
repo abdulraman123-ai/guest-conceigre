@@ -94,7 +94,12 @@ export default function HomePage(){
     });
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data?.error||"Could not check Gemini connection.");
-    if(active)setGeminiKeyStatus({configured:Boolean(data.configured),updated_at:data.updated_at});
+    if(active){
+     const configuredForHotel=Boolean(data.configured);
+     setGeminiKeyStatus({configured:configuredForHotel,updated_at:data.updated_at});
+     // First-time hotel owners land directly on Gemini setup instead of searching through the workspace.
+     if(!configuredForHotel)setTab("Concierge chat");
+    }
    }catch(e){if(active)setError(messageOf(e))}
   })();
   return()=>{active=false};
@@ -107,7 +112,7 @@ export default function HomePage(){
 
  async function authSubmit(event:FormEvent){event.preventDefault();setAuthBusy(true);setAuthMessage("");try{const db=getSupabase();if(authMode==="signup"){const {data,error:e}=await db.auth.signUp({email:authEmail,password:authPassword,options:{data:{full_name:authName}}});if(e)throw e;if(!data.session)setAuthMessage("Check your email to confirm your account, then sign in.");else setUser(data.user)}else if(authMode==="reset"){const {error:e}=await db.auth.resetPasswordForEmail(authEmail,{redirectTo:window.location.origin});if(e)throw e;setAuthMessage("Password reset email sent.")}else{const {data,error:e}=await db.auth.signInWithPassword({email:authEmail,password:authPassword});if(e)throw e;setUser(data.user)}}catch(e){setAuthMessage(messageOf(e))}finally{setAuthBusy(false)}}
  async function signOut(){await getSupabase().auth.signOut();setUser(null)}
- async function createHotel(event:FormEvent){event.preventDefault();if(!user)return;if(website.trim()&&!normaliseWebsite(website)){setError("Enter a valid hotel website URL.");return}setLoading(true);try{const slug=slugify(hotelName)+"-"+user.id.slice(0,5)+"-"+Math.random().toString(36).slice(2,5);const {data:h,error:e}=await getSupabase().from("guestloop_hotels").insert({name:hotelName,slug,address:address||null,city:city||null,country:country||null,phone:phone||null,contact_email:contactEmail.trim()||null,website:website.trim()?normaliseWebsite(website):null,description:description.trim()||null,checkin_time:checkin.trim()||null,checkout_time:checkout.trim()||null,wifi_name:wifi||null,wifi_password:wifiPass||null,wifi_password_public:wifiPassPublic?(wifiPass||null):null,created_by:user.id}).select("*").single();if(e)throw e;setHotels(p=>[h as Hotel,...p]);setHotelId(h.id);setNewHotel(false);notify("Hotel workspace created.")}catch(e){setError(messageOf(e))}finally{setLoading(false)}}
+ async function createHotel(event:FormEvent){event.preventDefault();if(!user)return;if(website.trim()&&!normaliseWebsite(website)){setError("Enter a valid hotel website URL.");return}setLoading(true);try{const slug=slugify(hotelName)+"-"+user.id.slice(0,5)+"-"+Math.random().toString(36).slice(2,5);const {data:h,error:e}=await getSupabase().from("guestloop_hotels").insert({name:hotelName,slug,address:address||null,city:city||null,country:country||null,phone:phone||null,contact_email:contactEmail.trim()||null,website:website.trim()?normaliseWebsite(website):null,description:description.trim()||null,checkin_time:checkin.trim()||null,checkout_time:checkout.trim()||null,wifi_name:wifi||null,wifi_password:wifiPass||null,wifi_password_public:wifiPassPublic?(wifiPass||null):null,created_by:user.id}).select("*").single();if(e)throw e;setHotels(p=>[h as Hotel,...p]);setHotelId(h.id);setTab("Concierge chat");setNewHotel(false);notify("Hotel workspace created. Connect this hotel's Gemini account to activate its AI concierge.")}catch(e){setError(messageOf(e))}finally{setLoading(false)}}
  async function addFaq(event:FormEvent){event.preventDefault();if(!hotel)return;const {data,error:e}=await getSupabase().from("guestloop_faqs").insert({hotel_id:hotel.id,question,answer,is_public:false,sort_order:faqs.length}).select("*").single();if(e){setError(messageOf(e));return}setFaqs(p=>[...p,data as Faq]);setQuestion("");setAnswer("");notify("FAQ saved.")}
  async function saveFaq(f:Faq){const {data,error:e}=await getSupabase().from("guestloop_faqs").update({question:editQ,answer:editA}).eq("id",f.id).select("*").single();if(e){setError(messageOf(e));return}setFaqs(p=>p.map(x=>x.id===f.id?data as Faq:x));setEditing("");notify("FAQ updated.")}
  async function removeFaq(f:Faq){const {error:e}=await getSupabase().from("guestloop_faqs").delete().eq("id",f.id);if(e){setError(messageOf(e));return}setFaqs(p=>p.filter(x=>x.id!==f.id));}
@@ -277,7 +282,7 @@ export default function HomePage(){
    if(!response.ok)throw new Error(data?.error||"Could not save this hotel's Gemini key.");
    setGeminiKeyStatus({configured:true,updated_at:new Date().toISOString()});
    setGeminiKeyDraft("");
-   setAiConnection({status:"idle",message:"Gemini key saved securely. Run Test Gemini to verify it."});
+   setAiConnection({status:"connected",message:"Google verified and connected this hotel's API key.",model:data.model});
    notify("This hotel's Gemini key is connected.");
   }catch(e){setError(messageOf(e))}
   finally{setGeminiKeyBusy(false)}
@@ -375,16 +380,17 @@ export default function HomePage(){
    <div className={"concierge-ai-check "+aiConnection.status} role="status" aria-live="polite"><b>{aiConnection.status==="connected"?"Gemini connection verified":aiConnection.status==="error"?"Gemini connection needs attention":aiConnection.status==="checking"?"Testing Gemini":"Gemini connection not tested"}</b><small>{aiConnection.message}{aiConnection.model?" Model: "+aiConnection.model:""}{typeof aiConnection.latencyMs==="number"?" · "+(aiConnection.latencyMs/1000).toFixed(1)+"s":""}</small></div>
    <section className="gemini-key-card">
     <div className="gemini-key-card-head"><div><small>THIS HOTEL'S AI ACCOUNT</small><h3>Connect Google Gemini</h3></div><span className={geminiKeyStatus.configured?"key-connected":"key-not-connected"}>{geminiKeyStatus.configured?"CONNECTED":"NOT CONNECTED"}</span></div>
-    <p>Each hotel uses its own Google AI Studio API key and its own Google usage limits. GuestLoop encrypts the key on the server and never displays it again.</p>
-    <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Create or manage this hotel's Gemini API key</a>
+    <p>Connect this hotel's own Google Gemini account. GuestLoop encrypts the key on the server and never displays it again; AI requests use the hotel's Google account, not the GuestLoop owner's Gemini quota.</p>
+    {!geminiKeyStatus.configured&&<p className="gemini-setup-instructions"><b>First, create a key.</b> Open Google AI Studio in a new tab, sign in with the hotel's Google account, select <b>Create API key</b>, then copy the key. Return here and paste it below. Your GuestLoop workspace will stay open.</p>}
+    <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">{geminiKeyStatus.configured?"Manage this hotel's Gemini API key":"Create this hotel's Gemini API key in Google AI Studio ↗"}</a>
     <form onSubmit={saveGeminiKey}>
      <label htmlFor="hotel-gemini-api-key">{geminiKeyStatus.configured?"Replace Gemini API key":"Paste Gemini API key"}</label>
      <input id="hotel-gemini-api-key" type="password" autoComplete="off" spellCheck={false} value={geminiKeyDraft} onChange={event=>setGeminiKeyDraft(event.target.value)} placeholder="Paste the hotel's Google Gemini API key" minLength={20} maxLength={256} required/>
-     <div className="gemini-key-actions"><button className="action-button" disabled={geminiKeyBusy||!planSummary?.can_manage_billing||geminiKeyDraft.trim().length<20}>{geminiKeyBusy?"Saving securely…":geminiKeyStatus.configured?"Replace key":"Connect hotel Gemini"}</button>{geminiKeyStatus.configured&&<button type="button" className="secondary-button" disabled={geminiKeyBusy} onClick={removeGeminiKey}>Disconnect</button>}</div>
+     <div className="gemini-key-actions"><button className="action-button" disabled={geminiKeyBusy||!planSummary?.can_manage_billing||geminiKeyDraft.trim().length<20}>{geminiKeyBusy?"Verifying and saving…":geminiKeyStatus.configured?"Replace key":"Verify and connect Gemini"}</button>{geminiKeyStatus.configured&&<button type="button" className="secondary-button" disabled={geminiKeyBusy} onClick={removeGeminiKey}>Disconnect</button>}</div>
     </form>
     {!planSummary?.can_manage_billing&&<small>Only this hotel's owner or admin can change its Gemini connection.</small>}
     {geminiKeyStatus.configured&&geminiKeyStatus.updated_at&&<small>Key last connected: {new Date(geminiKeyStatus.updated_at).toLocaleString()}</small>}
-    <small>Never paste a Google account password here. Use an API key created for this hotel. The key is sent to GuestLoop over HTTPS and encrypted before storage.</small>
+    <small>Never paste a Google account password here. Use an API key created for this hotel. Google may require billing for some projects; any Google usage or billing is on the hotel's own Google account, not yours.</small>
    </section>
    <button type="button" className="text-link" onClick={()=>setTab("Knowledge base")}>Manage approved answers</button>
   </aside>
