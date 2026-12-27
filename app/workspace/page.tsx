@@ -44,6 +44,7 @@ export default function HomePage(){
  const [planSummary,setPlanSummary]=useState<any>(null),[planOptions,setPlanOptions]=useState<PlanOption[]>([]);
  const [team,setTeam]=useState<TeamMember[]>([]),[teamBusy,setTeamBusy]=useState(false),[inviteEmail,setInviteEmail]=useState(""),[inviteRole,setInviteRole]=useState<"admin"|"staff">("staff"),[inviteLink,setInviteLink]=useState("");
  const transcriptRef=useRef<HTMLDivElement|null>(null);
+ const mirrorSyncInProgress=useRef(false);
  const hotel=hotels.find(x=>x.id===hotelId)||hotels[0]||null;
  const approvedFaqs=faqs.filter(item=>item.is_public);
  const fresh=requests.filter(x=>x.status==="New").length,open=requests.filter(x=>x.status!=="Done").length,done=requests.filter(x=>x.status==="Done").length;
@@ -55,6 +56,21 @@ export default function HomePage(){
  const averageCompletionHours=completedRequests.length?completedRequests.reduce((sum,item)=>sum+Math.max(0,(new Date(item.updated_at||item.created_at).getTime()-new Date(item.created_at).getTime())/3600000),0)/completedRequests.length:null;
 
  function notify(s:string){setToast(s);window.setTimeout(()=>setToast(""),2600)}
+ async function syncConnectedMirror(){
+  if(!hotel||mirrorSyncInProgress.current)return;
+  mirrorSyncInProgress.current=true;
+  try{
+   const {data:{session},error:sessionError}=await getSupabase().auth.getSession();
+   if(sessionError||!session?.access_token)return;
+   const headers={Authorization:"Bearer "+session.access_token};
+   const statusResponse=await fetch("/api/supabase-connect/status?hotel_id="+encodeURIComponent(hotel.id),{headers,cache:"no-store"});
+   const status=statusResponse.ok?await statusResponse.json().catch(()=>({})):{};
+   if(!status?.connected||!status.project_ref)return;
+   const response=await fetch("/api/supabase-connect/sync",{method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify({hotel_id:hotel.id}),cache:"no-store"});
+   if(!response.ok){const data=await response.json().catch(()=>({}));console.warn("[GuestLoop Supabase mirror sync]",data?.error||response.status)}
+  }catch(error){console.warn("[GuestLoop Supabase mirror sync]",messageOf(error))}
+  finally{mirrorSyncInProgress.current=false}
+ }
  async function refreshHotels(current:any){
   if(!current)return;setLoading(true);
   try{
@@ -120,19 +136,27 @@ export default function HomePage(){
  useEffect(()=>{
   if(!hotel)return;
   const db=getSupabase();
+  let syncTimer:ReturnType<typeof setTimeout>|null=null;
+  const scheduleMirrorSync=()=>{if(syncTimer)clearTimeout(syncTimer);syncTimer=setTimeout(()=>{void syncConnectedMirror()},1200)};
   const channel=db.channel("guestloop-requests-"+hotel.id)
    .on("postgres_changes",{event:"*",schema:"public",table:"guestloop_requests",filter:"hotel_id=eq."+hotel.id},(payload:any)=>{
     const next=(payload.new||{}) as GuestRequest;
     if(payload.eventType==="INSERT"&&next.id){
      setRequests(previous=>[next,...previous.filter(item=>item.id!==next.id)].slice(0,100));
      notify("New guest request · "+(next.room_number?"Room "+next.room_number:"Reception"));
+     scheduleMirrorSync();
      if(typeof window!=="undefined"&&"Notification" in window&&Notification.permission==="granted"){
       try{const notice=new Notification("New GuestLoop request",{body:(next.request_type||"Guest request")+" · "+(next.room_number?"Room "+next.room_number:next.guest_name)});notice.onclick=()=>window.focus()}catch{}
      }
-    }else if(payload.eventType==="UPDATE"&&next.id){setRequests(previous=>previous.map(item=>item.id===next.id?{...item,...next}:item))}
+    }else if(payload.eventType==="UPDATE"&&next.id){setRequests(previous=>previous.map(item=>item.id===next.id?{...item,...next}:item));scheduleMirrorSync()}
     else if(payload.eventType==="DELETE"&&payload.old?.id){setRequests(previous=>previous.filter(item=>item.id!==payload.old.id))}
    }).subscribe();
-  return()=>{void db.removeChannel(channel)};
+  const contentChannel=db.channel("guestloop-mirror-sources-"+hotel.id)
+   .on("postgres_changes",{event:"*",schema:"public",table:"guestloop_hotels",filter:"id=eq."+hotel.id},scheduleMirrorSync)
+   .on("postgres_changes",{event:"*",schema:"public",table:"guestloop_faqs",filter:"hotel_id=eq."+hotel.id},scheduleMirrorSync)
+   .on("postgres_changes",{event:"*",schema:"public",table:"guestloop_services",filter:"hotel_id=eq."+hotel.id},scheduleMirrorSync)
+   .subscribe();
+  return()=>{if(syncTimer)clearTimeout(syncTimer);void db.removeChannel(channel);void db.removeChannel(contentChannel)};
  },[hotelId]);
  useEffect(()=>{const node=transcriptRef.current;if(node)node.scrollTo({top:node.scrollHeight,behavior:"smooth"})},[aiMessages,aiBusy]);
  useEffect(()=>{if(!hotel)return;setHotelName(hotel.name);setAddress(hotel.address||"");setCity(hotel.city||"");setCountry(hotel.country||"");setPhone(hotel.phone||"");setContactEmail(hotel.contact_email||"");setWebsite(hotel.website||"");setDescription(hotel.description||"");setCheckin(hotel.checkin_time||"15:00");setCheckout(hotel.checkout_time||"11:00");setWifi(hotel.wifi_name||"");setWifiPass(hotel.wifi_password||"");setWifiPassPublic(Boolean(hotel.wifi_password_public))},[hotelId]);
