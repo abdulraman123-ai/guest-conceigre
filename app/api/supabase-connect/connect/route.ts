@@ -5,20 +5,20 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MIRROR_SCHEMA = `
-create table if not exists public.guestloop_hotel_data (
-  guestloop_hotel_id text not null,
-  hotel_slug text not null,
-  record_type text not null check(record_type in ('hotel','faq','service','guest_request')),
-  record_id text not null,
-  payload jsonb not null,
-  synced_at timestamptz not null default now(),
-  primary key (guestloop_hotel_id, record_type, record_id)
-);
-create index if not exists guestloop_hotel_data_slug_idx on public.guestloop_hotel_data(hotel_slug);
-alter table public.guestloop_hotel_data enable row level security;
-revoke all on public.guestloop_hotel_data from public, anon, authenticated;
-`;
+const MIRROR_SETUP_QUERIES = [
+  `create table if not exists public.guestloop_hotel_data (
+    guestloop_hotel_id text not null,
+    hotel_slug text not null,
+    record_type text not null check(record_type in ('hotel','faq','service','guest_request')),
+    record_id text not null,
+    payload jsonb not null,
+    synced_at timestamptz not null default now(),
+    primary key (guestloop_hotel_id, record_type, record_id)
+  )`,
+  "create index if not exists guestloop_hotel_data_slug_idx on public.guestloop_hotel_data(hotel_slug)",
+  "alter table public.guestloop_hotel_data enable row level security",
+  "revoke all on public.guestloop_hotel_data from public, anon, authenticated",
+];
 
 export async function POST(request: NextRequest) {
   try {
@@ -36,10 +36,12 @@ export async function POST(request: NextRequest) {
     if (!project) throw new Error("The selected project is no longer available to this authorization.");
     if (project.status && project.status !== "ACTIVE_HEALTHY") throw new Error("This Supabase project is not active and healthy yet.");
 
-    await managementApi(connection.tokens.access_token, "/v1/projects/" + encodeURIComponent(projectRef) + "/database/query", {
-      method: "POST",
-      body: JSON.stringify({ query: MIRROR_SCHEMA }),
-    });
+    for (const query of MIRROR_SETUP_QUERIES) {
+      await managementApi(connection.tokens.access_token, "/v1/projects/" + encodeURIComponent(projectRef) + "/database/query", {
+        method: "POST",
+        body: JSON.stringify({ query }),
+      });
+    }
     await saveConnection(owner.db, hotelId, owner.internalSecret, connection.tokens, {
       projectRef,
       projectName: String(project.name || projectRef),
