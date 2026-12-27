@@ -1187,3 +1187,40 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,t
  .manual-transfer-form button{grid-column:auto}
  .manual-invoices-title{align-items:flex-start}
 }
+
+
+/* Bulk QR print centre: keep its controls independent from the compact single-QR panel styles. */
+.qr-bulk-panel{grid-column:1/-1;text-align:center;overflow:hidden}
+.qr-bulk-panel>h2{font-size:clamp(18px,2vw,22px);margin-bottom:8px}
+.qr-bulk-panel>p{max-width:760px;margin:0 auto;color:#7b8476}
+.qr-bulk-content{width:min(100%,920px);margin:22px auto 0;text-align:left}
+.qr-bulk-label{display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;margin:0!important;color:#586850!important;font-size:11px!important;font-weight:700}
+.qr-bulk-textarea{display:block!important;width:100%!important;min-width:0;min-height:152px;box-sizing:border-box;padding:14px 16px!important;border:1px solid #dce4d5!important;border-radius:10px!important;background:#fff!important;color:#344334!important;font:400 12px/1.65 var(--font-main)!important;text-align:left!important;resize:vertical;outline:none}
+.qr-bulk-textarea:focus{border-color:#94b078!important;box-shadow:0 0 0 3px rgba(159,190,122,.16)!important}
+.qr-bulk-textarea::placeholder{color:#9a9f91}
+.qr-bulk-help{display:block;margin-top:8px;color:#858d7d;font-size:9px;line-height:1.5}
+.qr-bulk-notice{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:16px 0 0;padding:14px 15px;border:1px solid #e8dfc7;border-radius:10px;background:#fbf8ee;color:#756a4f;text-align:left}
+.qr-bulk-notice b{display:block;font-size:11px}
+.qr-bulk-notice p{margin:5px 0 0;color:#81775e;font-size:10px;line-height:1.6}
+.qr-bulk-notice .secondary-button{flex:0 0 auto;border-color:#d7dfce;background:#fff;color:#52664b}
+.qr-bulk-actions{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex-wrap:wrap;margin-top:16px}
+.qr-bulk-actions .action-button{min-width:225px}
+.qr-bulk-actions .secondary-button{min-width:135px;border-color:#dce3d7;background:#fff;color:#435342}
+.qr-bulk-results{margin-top:22px;padding-top:18px;border-top:1px solid #e8ece3}
+.qr-bulk-results-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#52634c;font-size:11px}
+.qr-bulk-results-heading span{color:#879080;font-size:9px}
+.qr-bulk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-top:14px}
+.qr-bulk-card{display:flex;min-width:0;flex-direction:column;align-items:center;gap:8px;padding:13px;border:1px solid #e3e9df;border-radius:11px;background:#fff;text-align:center}
+.qr-bulk-card img{display:block;width:min(100%,190px);height:auto;aspect-ratio:1;object-fit:contain}
+.qr-bulk-card>b{max-width:100%;overflow-wrap:anywhere;color:#344334;font-size:11px}
+.qr-bulk-card .text-link{color:#668452}
+@media(max-width:650px){
+ .qr-bulk-panel{padding:17px}
+ .qr-bulk-content{margin-top:16px}
+ .qr-bulk-textarea{min-height:138px}
+ .qr-bulk-actions{align-items:stretch}
+ .qr-bulk-actions>*{width:100%;min-height:44px}
+ .qr-bulk-notice{align-items:stretch;flex-direction:column}
+ .qr-bulk-notice .secondary-button{width:100%;min-height:42px}
+ .qr-bulk-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+}

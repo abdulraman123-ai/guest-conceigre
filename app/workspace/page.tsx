@@ -33,6 +33,7 @@ export default function HomePage(){
  const [requestFilter,setRequestFilter]=useState("All"),[search,setSearch]=useState(""),[room,setRoom]=useState(""),[qr,setQr]=useState(""),[websiteQr,setWebsiteQr]=useState("");
  const [qrLocations,setQrLocations]=useState("Room 101\nRoom 102\nReception\nRestaurant");
  const [qrBatch,setQrBatch]=useState<Array<{label:string;url:string;dataUrl:string}>>([]);
+  const [qrBatchHotelId,setQrBatchHotelId]=useState("");
  const [qrBatchBusy,setQrBatchBusy]=useState(false);
  const [notificationPermission,setNotificationPermission]=useState("default");
  const [aiQuestion,setAiQuestion]=useState(""),[aiMessages,setAiMessages]=useState<ConciergeMessage[]>([]),[aiBusy,setAiBusy]=useState(false);
@@ -160,6 +161,7 @@ export default function HomePage(){
  },[hotelId]);
  useEffect(()=>{const node=transcriptRef.current;if(node)node.scrollTo({top:node.scrollHeight,behavior:"smooth"})},[aiMessages,aiBusy]);
  useEffect(()=>{if(!hotel)return;setHotelName(hotel.name);setAddress(hotel.address||"");setCity(hotel.city||"");setCountry(hotel.country||"");setPhone(hotel.phone||"");setContactEmail(hotel.contact_email||"");setWebsite(hotel.website||"");setDescription(hotel.description||"");setCheckin(hotel.checkin_time||"15:00");setCheckout(hotel.checkout_time||"11:00");setWifi(hotel.wifi_name||"");setWifiPass(hotel.wifi_password||"");setWifiPassPublic(Boolean(hotel.wifi_password_public))},[hotelId]);
+  useEffect(()=>{setQrBatch([]);setQrBatchHotelId("")},[hotelId]);
  useEffect(()=>{if(!hotel||!hotel.is_published||!room.trim()||typeof window==="undefined"){setQr("");return}let cancelled=false;const timeout=window.setTimeout(()=>{QRCode.toDataURL(window.location.origin+"/guest/"+hotel.slug+"?room="+encodeURIComponent(room.trim()),{width:360,margin:2,errorCorrectionLevel:"M"}).then(value=>{if(!cancelled)setQr(value)}).catch(()=>{if(!cancelled)setQr("")})},180);return()=>{cancelled=true;window.clearTimeout(timeout)}},[hotelId,hotel?.is_published,room]);
  useEffect(()=>{if(!hotel?.website){setWebsiteQr("");return}const target=normaliseWebsite(hotel.website);if(!target){setWebsiteQr("");return}let cancelled=false;const timeout=window.setTimeout(()=>{QRCode.toDataURL(target,{width:420,margin:2,errorCorrectionLevel:"H",color:{dark:"#26352b",light:"#ffffff"}}).then(value=>{if(!cancelled)setWebsiteQr(value)}).catch(()=>{if(!cancelled)setWebsiteQr("")})},180);return()=>{cancelled=true;window.clearTimeout(timeout)}},[hotel?.website,hotelId]);
 
@@ -173,19 +175,59 @@ export default function HomePage(){
  async function enableBrowserNotifications(){if(!("Notification" in window)){setError("This browser does not support desktop notifications.");return}const permission=await Notification.requestPermission();setNotificationPermission(permission);notify(permission==="granted"?"Browser alerts enabled while this workspace is open.":permission==="denied"?"Browser alerts are blocked in browser settings.":"Notification permission was not granted.")}
  async function generateQrBatch(){
   if(!hotel)return;
-  if(!hotel.is_published){setError("Publish this hotel's guest portal before generating printable guest QR cards.");return}
-  const labels=[...new Set(qrLocations.split(/\r?\n/).map(value=>value.trim()).filter(Boolean))].slice(0,80);
-  if(!labels.length){setError("Enter at least one room or location, one per line.");return}
-  setQrBatchBusy(true);setError("");
-  try{const generated=await Promise.all(labels.map(async label=>({label,url:window.location.origin+"/guest/"+hotel.slug+"?room="+encodeURIComponent(label),dataUrl:await QRCode.toDataURL(window.location.origin+"/guest/"+hotel.slug+"?room="+encodeURIComponent(label),{width:480,margin:3,errorCorrectionLevel:"H",color:{dark:"#26352b",light:"#ffffff"}})})));setQrBatch(generated);notify(generated.length+" printable QR codes generated.")}
-  catch(error){setError(messageOf(error))}finally{setQrBatchBusy(false)}
+  if(!hotel.is_published){
+   setError("Publish this hotel's guest portal before generating QR cards. The QR links cannot work until the portal is live.");
+   setTab("Settings");
+   return;
+  }
+  const inputLabels=qrLocations.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
+  if(!inputLabels.length){setError("Enter at least one room or location, one per line.");return;}
+  if(inputLabels.length>80){setError("Generate up to 80 QR cards at a time. Remove some locations and try again.");return;}
+  const labels:string[]=[];
+  const seen=new Set<string>();
+  for(const label of inputLabels){
+   if(label.length>40){setError('"'+label.slice(0,42)+'" is too long. Keep each room or location name under 40 characters.');return;}
+   const key=label.toLocaleLowerCase();
+   if(!seen.has(key)){seen.add(key);labels.push(label);}
+  }
+  if(!labels.length){setError("Enter at least one valid room or location.");return;}
+  const targetHotel=hotel;
+  setQrBatch([]);
+  setQrBatchHotelId("");
+  setQrBatchBusy(true);
+  setError("");
+  try{
+   const generated=await Promise.all(labels.map(async label=>{
+    const destination=new URL("/guest/"+targetHotel.slug,window.location.origin);
+    destination.searchParams.set("room",label);
+    const url=destination.toString();
+    const dataUrl=await QRCode.toDataURL(url,{
+     width:480,
+     margin:4,
+     errorCorrectionLevel:"H",
+     color:{dark:"#26352b",light:"#ffffff"}
+    });
+    return {label,url,dataUrl};
+   }));
+   setQrBatch(generated);
+   setQrBatchHotelId(targetHotel.id);
+   notify(generated.length+" printable QR codes generated.");
+  }catch(error){
+   setQrBatch([]);
+   setQrBatchHotelId("");
+   setError(messageOf(error));
+  }finally{
+   setQrBatchBusy(false);
+  }
  }
  function printQrBatch(){
-  if(!qrBatch.length)return;
+  if(!qrBatch.length||!hotel||qrBatchHotelId!==hotel.id){setError("Generate QR cards for the selected hotel before printing.");return;}
   const popup=window.open("","guestloop-qr-print","width=1000,height=800");
-  if(!popup){setError("Allow pop-ups for GuestLoop to print the QR cards.");return}
-  const cards=qrBatch.map(card=>'<article class="card"><img src="'+card.dataUrl+'" alt="QR code for '+escapeHtml(card.label)+'"><h2>'+escapeHtml(card.label)+'</h2><p>Scan for hotel information and guest requests</p><small>'+escapeHtml(hotel?.name||"GuestLoop")+'</small></article>').join("");
-  popup.document.open();popup.document.write('<!doctype html><html><head><title>GuestLoop QR cards</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#26352b}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.card{border:1px solid #dce3d6;border-radius:12px;padding:14px;text-align:center;break-inside:avoid}.card img{width:100%;max-width:210px}.card h2{font-size:18px;margin:8px 0}.card p,.card small{font-size:11px;color:#63715f}@media print{body{margin:8mm}.grid{gap:8mm}.card{padding:4mm}}</style></head><body><h1>'+escapeHtml(hotel?.name||"GuestLoop")+' · QR cards</h1><div class="grid">'+cards+'</div><script>window.onload=()=>window.print()</script></body></html>');popup.document.close();
+  if(!popup){setError("Allow pop-ups for GuestLoop to print the QR cards.");return;}
+  const cards=qrBatch.map(card=>'<article class="card"><img src="'+card.dataUrl+'" alt="QR code for '+escapeHtml(card.label)+'"><h2>'+escapeHtml(card.label)+'</h2><p>Scan for hotel information and guest requests</p><small>'+escapeHtml(hotel.name)+'</small></article>').join("");
+  popup.document.open();
+  popup.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+escapeHtml(hotel.name)+' · GuestLoop QR cards</title><style>*{box-sizing:border-box}body{font-family:Arial,sans-serif;margin:20px;color:#26352b}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.card{border:1px solid #dce3d6;border-radius:12px;padding:14px;text-align:center;break-inside:avoid;page-break-inside:avoid}.card img{display:block;width:100%;max-width:210px;height:auto;margin:0 auto}.card h2{font-size:18px;margin:8px 0}.card p,.card small{font-size:11px;color:#63715f}@media(max-width:650px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media print{body{margin:8mm}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8mm}.card{padding:4mm}}</style></head><body><h1>'+escapeHtml(hotel.name)+' · QR cards</h1><div class="grid">'+cards+'</div><script>window.onload=()=>window.print()</script></body></html>');
+  popup.document.close();
  }
  async function saveProfile(event:FormEvent){event.preventDefault();if(!hotel)return;if(website.trim()&&!normaliseWebsite(website)){setError("Enter a valid hotel website URL.");return}const {data,error:e}=await getSupabase().from("guestloop_hotels").update({name:hotelName,address:address||null,city:city||null,country:country||null,phone:phone||null,contact_email:contactEmail||null,website:website.trim()?normaliseWebsite(website):null,description:description.trim()||null,checkin_time:checkin.trim()||null,checkout_time:checkout.trim()||null,wifi_name:wifi||null,wifi_password:wifiPass||null,wifi_password_public:wifiPassPublic?(wifiPass||null):null}).eq("id",hotel.id).select("*").single();if(e){setError(messageOf(e));return}setHotels(p=>p.map(x=>x.id===data.id?data as Hotel:x));notify("Profile saved.")}
  async function publish(){if(!hotel)return;const ready=Boolean((hotel.address||hotel.city||hotel.country)&&(hotel.phone||hotel.contact_email));if(!hotel.is_published&&!ready){setError("Add a real hotel location and at least one contact method before publishing.");setTab("Settings");return}const value=!hotel.is_published;const {error:e}=await getSupabase().from("guestloop_hotels").update({is_published:value}).eq("id",hotel.id);if(e){setError(messageOf(e));return}setHotels(p=>p.map(x=>x.id===hotel.id?{...x,is_published:value}:x));notify(value?"Guest portal published.":"Guest portal unpublished.")}
@@ -466,7 +508,36 @@ export default function HomePage(){
    <button type="button" className="text-link" onClick={()=>setTab("Knowledge base")}>Manage approved answers</button>
   </aside>
  </div>}
- {tab==="QR codes"&&<div className="qr-layout"><section className="panel qr-panel"><h2>Room QR code</h2><label>Room or location<input value={room} onChange={e=>setRoom(e.target.value)} placeholder="Room number or location"/></label>{qr?<><img className="qr-image" src={qr} alt="GuestLoop guest request portal QR code"/><div className="qr-actions"><a className="secondary-button" href={"/guest/"+hotel.slug+"?room="+encodeURIComponent(room.trim())} target="_blank" rel="noreferrer">Open request portal</a><button type="button" className="secondary-button" onClick={()=>{void navigator.clipboard.writeText(window.location.origin+"/guest/"+hotel.slug+"?room="+encodeURIComponent(room.trim())).then(()=>notify("Guest portal link copied.")).catch(()=>setError("Could not copy the link. Select and copy it manually."))}}>Copy portal link</button></div></>:<p className="qr-empty-state">Enter a real room number or location. Its request portal QR appears after the guest portal is published.</p>}<button className="action-button wide" disabled={!qr||!hotel.is_published} onClick={()=>{const a=document.createElement("a");a.href=qr;a.download="guestloop-"+slugify(room)+".png";a.click()}}>Download request portal QR </button><p className="muted">Scan this QR to open the live guest portal, view hotel details, chat with the concierge and submit a request for this room/location.</p>{!hotel.is_published&&<p className="notice-box">Publish the guest portal before sharing this QR code.</p>}</section><section className="panel qr-panel"><h2>Hotel website QR code</h2><p className="muted">Generated automatically from the website link saved in the hotel profile.</p>{hotel.website?<><img className="qr-image" src={websiteQr} alt="Hotel website QR code"/><a className="text-link" href={normaliseWebsite(hotel.website)} target="_blank" rel="noreferrer">Open hotel website </a><button className="action-button wide" disabled={!websiteQr} onClick={()=>{const a=document.createElement("a");a.href=websiteQr;a.download=slugify(hotel.name)+"-website-qr.png";a.click()}}>Download hotel website QR </button></>:<div className="empty-list"><b>No hotel website link saved.</b><p>Add the real hotel website in Settings. Its QR code will appear here automatically after saving.</p><button className="text-link" onClick={()=>setTab("Settings")}>Add hotel website </button></div>}</section><section className="panel qr-panel" style={{gridColumn:"1 / -1"}}><h2>Bulk QR print centre</h2><p className="muted">Enter one room or hotel location per line. GuestLoop generates a different live guest-request QR for every location.</p><label>Rooms and locations<textarea rows={5} value={qrLocations} onChange={event=>setQrLocations(event.target.value)} placeholder={"Room 101\nRoom 102\nReception\nRestaurant"} /></label><div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:12}}><button type="button" className="action-button" onClick={generateQrBatch} disabled={qrBatchBusy||!hotel.is_published}>{qrBatchBusy?"Generating QR codes…":"Generate printable QR cards"}</button><button type="button" className="secondary-button" onClick={printQrBatch} disabled={!qrBatch.length}>Print all cards</button></div>{qrBatch.length>0&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:14,marginTop:18}}>{qrBatch.map(item=><article key={item.label} style={{border:"1px solid #e2e7dc",borderRadius:12,padding:12,textAlign:"center",background:"#fff"}}><img src={item.dataUrl} alt={"Guest QR for "+item.label} style={{width:"100%",maxWidth:170}}/><b style={{display:"block",marginTop:6}}>{item.label}</b><button type="button" className="text-link" onClick={()=>{const link=document.createElement("a");link.href=item.dataUrl;link.download="guestloop-"+slugify(item.label)+".png";link.click()}}>Download PNG</button></article>)}</div>}</section></div>}
+ {tab==="QR codes"&&<div className="qr-layout"><section className="panel qr-panel"><h2>Room QR code</h2><label>Room or location<input value={room} onChange={e=>setRoom(e.target.value)} placeholder="Room number or location"/></label>{qr?<><img className="qr-image" src={qr} alt="GuestLoop guest request portal QR code"/><div className="qr-actions"><a className="secondary-button" href={"/guest/"+hotel.slug+"?room="+encodeURIComponent(room.trim())} target="_blank" rel="noreferrer">Open request portal</a><button type="button" className="secondary-button" onClick={()=>{void navigator.clipboard.writeText(window.location.origin+"/guest/"+hotel.slug+"?room="+encodeURIComponent(room.trim())).then(()=>notify("Guest portal link copied.")).catch(()=>setError("Could not copy the link. Select and copy it manually."))}}>Copy portal link</button></div></>:<p className="qr-empty-state">Enter a real room number or location. Its request portal QR appears after the guest portal is published.</p>}<button className="action-button wide" disabled={!qr||!hotel.is_published} onClick={()=>{const a=document.createElement("a");a.href=qr;a.download="guestloop-"+slugify(room)+".png";a.click()}}>Download request portal QR </button><p className="muted">Scan this QR to open the live guest portal, view hotel details, chat with the concierge and submit a request for this room/location.</p>{!hotel.is_published&&<p className="notice-box">Publish the guest portal before sharing this QR code.</p>}</section><section className="panel qr-panel"><h2>Hotel website QR code</h2><p className="muted">Generated automatically from the website link saved in the hotel profile.</p>{hotel.website?<><img className="qr-image" src={websiteQr} alt="Hotel website QR code"/><a className="text-link" href={normaliseWebsite(hotel.website)} target="_blank" rel="noreferrer">Open hotel website </a><button className="action-button wide" disabled={!websiteQr} onClick={()=>{const a=document.createElement("a");a.href=websiteQr;a.download=slugify(hotel.name)+"-website-qr.png";a.click()}}>Download hotel website QR </button></>:<div className="empty-list"><b>No hotel website link saved.</b><p>Add the real hotel website in Settings. Its QR code will appear here automatically after saving.</p><button className="text-link" onClick={()=>setTab("Settings")}>Add hotel website </button></div>}</section><section className="panel qr-panel qr-bulk-panel">
+  <h2>Bulk QR print centre</h2>
+  <p className="muted">Enter one room or hotel location per line. GuestLoop generates a different live guest-request QR for every location.</p>
+  <div className="qr-bulk-content">
+   <label className="qr-bulk-label" htmlFor="qr-bulk-locations">Rooms and locations
+    <textarea id="qr-bulk-locations" className="qr-bulk-textarea" rows={5}
+     value={qrLocations}
+     onChange={event=>{setQrLocations(event.target.value);setQrBatch([]);setQrBatchHotelId("");}}
+     placeholder={"Room 101\nRoom 102\nReception\nRestaurant"}
+     aria-describedby="qr-bulk-help"/>
+   </label>
+   <small id="qr-bulk-help" className="qr-bulk-help">One location per line · up to 80 cards · duplicate names are automatically combined.</small>
+   {!hotel.is_published&&<div className="qr-bulk-notice" role="status">
+    <div><b>Publish the guest portal to enable QR generation.</b><p>These QR codes open the live guest request portal. Publish the hotel portal before generating and printing cards.</p></div>
+    <button type="button" className="secondary-button" onClick={()=>setTab("Settings")}>Open publishing settings</button>
+   </div>}
+   <div className="qr-bulk-actions">
+    <button type="button" className="action-button" onClick={generateQrBatch} disabled={qrBatchBusy||!hotel.is_published||!qrLocations.trim()}>{qrBatchBusy?"Generating QR codes…":!hotel.is_published?"Publish portal to enable QR cards":"Generate printable QR cards"}</button>
+    <button type="button" className="secondary-button" onClick={printQrBatch} disabled={!qrBatch.length||qrBatchHotelId!==hotel.id}>Print all cards</button>
+   </div>
+   {qrBatch.length>0&&qrBatchHotelId===hotel.id&&<div className="qr-bulk-results">
+    <div className="qr-bulk-results-heading"><b>{qrBatch.length} QR cards ready</b><span>Download individually or print the full sheet.</span></div>
+    <div className="qr-bulk-grid">{qrBatch.map(item=><article className="qr-bulk-card" key={item.label}>
+     <img src={item.dataUrl} alt={"Guest QR for "+item.label}/>
+     <b>{item.label}</b>
+     <button type="button" className="text-link" onClick={()=>{const link=document.createElement("a");link.href=item.dataUrl;link.download="guestloop-"+slugify(item.label)+".png";link.click();}}>Download PNG</button>
+    </article>)}</div>
+   </div>}
+  </div>
+ </section></div>}
  {tab==="Team"&&<div className="team-layout">
   <section className="panel team-panel">
    <div className="section-head"><div><small>PROPERTY ACCESS</small><h2>Hotel team</h2><p className="muted">Each teammate signs in with their own account. Access is restricted to this hotel.</p></div><span className="count-pill">{team.length}/{planSummary?.max_team_members||1} MEMBERS</span></div>
