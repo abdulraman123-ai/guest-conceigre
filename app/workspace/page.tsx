@@ -150,7 +150,7 @@ export default function HomePage(){
  async function generateQrBatch(){
   if(!hotel)return;
   if(!hotel.is_published){setError("Publish this hotel's guest portal before generating printable guest QR cards.");return}
-  const labels=[...new Set(qrLocations.split(/\\r?\\n/).map(value=>value.trim()).filter(Boolean))].slice(0,80);
+  const labels=[...new Set(qrLocations.split(/\r?\n/).map(value=>value.trim()).filter(Boolean))].slice(0,80);
   if(!labels.length){setError("Enter at least one room or location, one per line.");return}
   setQrBatchBusy(true);setError("");
   try{const generated=await Promise.all(labels.map(async label=>({label,url:window.location.origin+"/guest/"+hotel.slug+"?room="+encodeURIComponent(label),dataUrl:await QRCode.toDataURL(window.location.origin+"/guest/"+hotel.slug+"?room="+encodeURIComponent(label),{width:480,margin:3,errorCorrectionLevel:"H",color:{dark:"#26352b",light:"#ffffff"}})})));setQrBatch(generated);notify(generated.length+" printable QR codes generated.")}
